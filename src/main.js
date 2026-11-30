@@ -11,6 +11,7 @@ import { createOsmBuildings } from './world/buildings/OsmBuildings.js';
 import { createEnvironmentProps } from './world/environment.js';
 import { createNeighborhoodNPCs } from './world/npcs.js';
 import { createProximityRapAudio } from './world/carAudio.js';
+import { resolveCollisionXZ } from './world/collision.js';
 import { createDesktopControls } from './controls/DesktopControls.js';
 import { createTouchControls } from './controls/TouchControls.js';
 import { createVRControls } from './controls/VRControls.js';
@@ -247,12 +248,24 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   elapsedTime += dt;
 
+  // Update traffic & vehicle colliders first
+  if (renderer.xr.isPresenting) {
+    renderer.xr.getCamera().getWorldPosition(listenerPos);
+  } else {
+    listenerPos.copy(camera.position);
+  }
+
+  envProps.update(dt, elapsedTime, 1.0, listenerPos);
+  const vehicleColliders = envProps.getVehicleColliders();
+
   if (renderer.xr.isPresenting) {
     vrControls.update(dt);
+    resolveCollisionXZ(vrControls.playerRig.position, 0.55, vehicleColliders);
     renderer.xr.getCamera().getWorldPosition(listenerPos);
   } else {
     desktopControls.update(dt);
     touchControls.update(dt);
+    resolveCollisionXZ(camera.position, 0.55, vehicleColliders);
     listenerPos.copy(camera.position);
   }
 
@@ -263,8 +276,7 @@ renderer.setAnimationLoop(() => {
   districtBase.update(elapsedTime);
   heroTower16?.update(elapsedTime, 1.0);
   panelkas.update(elapsedTime, 1.0);
-  envProps.update(elapsedTime, 1.0);
-  npcs.update(elapsedTime, beatPulse);
+  npcs.update(dt, elapsedTime, beatPulse, listenerPos, vehicleColliders);
 
   renderer.render(scene, camera);
 });

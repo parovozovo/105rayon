@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import { createGlowSpriteTexture } from './textures.js';
+import { resolveCollisionXZ } from './collision.js';
+
+function lerpAngle(a, b, t) {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
 
 /**
- * Diverse nocturnal Zhytomyr NPCs ("люди з района"):
- * - 4 handcrafted unique fixed characters (Дімон & Сєрий beside the white Mitsubishi ASX,
- *   Вася squatting near the kiosks, Аліна waiting with her phone at the formal west-side bus stop)
- * - 14 randomized male & female walkers with varied hairstyles, coats/jackets/skirts/scarves/bags
- *   and props (beer, glowing cigarettes with rising smoke, smartphones, coffee cups)
+ * Diverse nocturnal Zhytomyr NPCs ("люди з района") with real steering,
+ * personal-space separation, vehicle avoidance, and building collision:
+ * - 4 handcrafted unique fixed characters (Дімон, Сєрий, Вася, Аліна)
+ * - 14 randomized male & female walkers along verified clear sidewalks & courtyards
  */
 export function createNeighborhoodNPCs() {
   const group = new THREE.Group();
@@ -37,6 +43,7 @@ export function createNeighborhoodNPCs() {
   const headGeo = new THREE.SphereGeometry(0.13, 10, 8);
 
   const animatedWalkers = [];
+  const fixedPeople = [];
   const beatListeners = [];
   const smokeItems = [];
   const cigEmbers = [];
@@ -46,14 +53,14 @@ export function createNeighborhoodNPCs() {
     topColor = 0x202636,
     bottomColor = 0x161922,
     hairColor = 0x2c201a,
-    hatType = 'none', // 'beanie' | 'cap' | 'none'
+    hatType = 'none',
     hatColor = 0x181b24,
-    hairStyle = 'short', // 'short' | 'long' | 'ponytail' | 'bob'
-    outerwear = 'hoodie', // 'hoodie' | 'puffer' | 'coat' | 'tracksuit'
+    hairStyle = 'short',
+    outerwear = 'hoodie',
     skirt = false,
     scarfColor = null,
-    bagType = 'none', // 'none' | 'backpack' | 'purse'
-    prop = 'none', // 'none' | 'beer_bottle' | 'beer_can' | 'coffee' | 'phone'
+    bagType = 'none',
+    prop = 'none',
     hasCig = false,
     squat = false,
   } = {}) {
@@ -71,7 +78,6 @@ export function createNeighborhoodNPCs() {
 
     const shoeMaterial = gender === 'female' && outerwear === 'coat' ? bootMat : sneakerMat;
 
-    // Legs (pivoted at hip y = 0.82)
     const leftLeg = new THREE.Group();
     leftLeg.position.set(-0.105, 0.82, 0);
     const lLegMesh = new THREE.Mesh(legGeo, skirt ? skinMat : bottomMat);
@@ -102,7 +108,6 @@ export function createNeighborhoodNPCs() {
 
     bodyRoot.add(leftLeg, rightLeg);
 
-    // Skirt or Long Coat Skirt Extension
     if (skirt) {
       const skirtMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(0.18, 0.28, 0.38, 10),
@@ -119,7 +124,6 @@ export function createNeighborhoodNPCs() {
       bodyRoot.add(coatHem);
     }
 
-    // Torso (puffer slightly bulkier)
     const torso = new THREE.Mesh(torsoGeo, topMat);
     torso.position.y = 1.13;
     if (outerwear === 'puffer') {
@@ -128,7 +132,6 @@ export function createNeighborhoodNPCs() {
     torso.castShadow = true;
     bodyRoot.add(torso);
 
-    // Optional Scarf
     if (scarfColor !== null) {
       const scarf = new THREE.Mesh(
         new THREE.TorusGeometry(0.145, 0.048, 6, 12),
@@ -139,7 +142,6 @@ export function createNeighborhoodNPCs() {
       bodyRoot.add(scarf);
     }
 
-    // Optional Backpack or Shoulder Purse
     if (bagType === 'backpack') {
       const pack = new THREE.Mesh(
         new THREE.BoxGeometry(0.3, 0.4, 0.15),
@@ -156,7 +158,6 @@ export function createNeighborhoodNPCs() {
       bodyRoot.add(purse);
     }
 
-    // Arms (pivoted at shoulder y = 1.40)
     const leftArm = new THREE.Group();
     leftArm.position.set(-0.27, 1.4, 0);
     const lArmMesh = new THREE.Mesh(armGeo, topMat);
@@ -183,7 +184,6 @@ export function createNeighborhoodNPCs() {
       rightArm.add(ras);
     }
 
-    // Handheld Props
     const hasRightProp = prop !== 'none';
     if (prop === 'beer_bottle' || prop === 'beer_can') {
       rightArm.rotation.x = -0.68;
@@ -232,7 +232,6 @@ export function createNeighborhoodNPCs() {
 
     bodyRoot.add(leftArm, rightArm);
 
-    // Head + Hair + Hat
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 1.56, 0);
     const headMesh = new THREE.Mesh(headGeo, skinMat);
@@ -279,10 +278,9 @@ export function createNeighborhoodNPCs() {
     }
 
     if (prop === 'phone') {
-      headGroup.rotation.x = 0.32; // looking down at smartphone
+      headGroup.rotation.x = 0.32;
     }
 
-    // Glowing Cigarette + smoke wisps
     if (hasCig) {
       const cig = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.09, 6), cigPaperMat);
       cig.rotation.x = Math.PI / 2 + 0.12;
@@ -339,7 +337,14 @@ export function createNeighborhoodNPCs() {
   }
 
   // --- A. 4 Handcrafted Planned Fixed Characters ---
-  // 1. Дімон (white cap, black puffer, striped track pants, beer bottle) beside white Mitsubishi ASX
+  const addFixed = (char, x, z, yaw) => {
+    char.npc.position.set(x, 0, z);
+    char.npc.rotation.y = yaw;
+    group.add(char.npc);
+    fixedPeople.push({ x, z });
+  };
+
+  // 1. Дімон beside white Mitsubishi ASX
   const dimon = createPerson({
     gender: 'male',
     topColor: 0x161a24,
@@ -349,12 +354,10 @@ export function createNeighborhoodNPCs() {
     outerwear: 'puffer',
     prop: 'beer_bottle',
   });
-  dimon.npc.position.set(8.4, 0, 49.0);
-  dimon.npc.rotation.y = 1.25;
-  group.add(dimon.npc);
+  addFixed(dimon, 8.4, 49.0, 1.25);
   beatListeners.push(dimon);
 
-  // 2. Сєрий (burgundy hoodie, black beanie, dark jeans, glowing cig) beside white Mitsubishi ASX
+  // 2. Сєрий beside white Mitsubishi ASX
   const seryi = createPerson({
     gender: 'male',
     topColor: 0x5c1d2e,
@@ -364,12 +367,10 @@ export function createNeighborhoodNPCs() {
     outerwear: 'hoodie',
     hasCig: true,
   });
-  seryi.npc.position.set(9.0, 0, 52.2);
-  seryi.npc.rotation.y = 2.05;
-  group.add(seryi.npc);
+  addFixed(seryi, 9.0, 52.2, 2.05);
   beatListeners.push(seryi);
 
-  // 3. Вася на корточках (navy 3-stripe tracksuit, cap, beer + cig) near SE kiosks
+  // 3. Вася на корточках near SE kiosks
   const vasya = createPerson({
     gender: 'male',
     topColor: 0x19253e,
@@ -381,11 +382,9 @@ export function createNeighborhoodNPCs() {
     hasCig: true,
     squat: true,
   });
-  vasya.npc.position.set(19.2, 0, 29.8);
-  vasya.npc.rotation.y = -0.6;
-  group.add(vasya.npc);
+  addFixed(vasya, 19.2, 29.8, -0.6);
 
-  // 4. Аліна (blonde ponytail, rose-beige long coat, scarf, purse, smartphone) at formal west bus stop
+  // 4. Аліна at formal west bus stop
   const alina = createPerson({
     gender: 'female',
     topColor: 0xc2938d,
@@ -397,11 +396,9 @@ export function createNeighborhoodNPCs() {
     bagType: 'purse',
     prop: 'phone',
   });
-  alina.npc.position.set(-23.3, 0, 42.5);
-  alina.npc.rotation.y = 1.08;
-  group.add(alina.npc);
+  addFixed(alina, -23.3, 42.5, 1.08);
 
-  // --- B. 14 Randomized Walkers (Mix of Women & Men, Clothing, Hairstyles & Props) ---
+  // --- B. 14 Randomized Walkers on Verified Clear Sidewalk & Courtyard Routes ---
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
   const maleTops = [0x1b202c, 0x2a3b52, 0x3b2a3e, 0x1f3834, 0x4b3228, 0x262830];
@@ -411,20 +408,20 @@ export function createNeighborhoodNPCs() {
   const scarfColors = [null, null, 0xc4384e, 0xd8dce6, 0x2e6f7a, 0xd8a842];
 
   const walkerRoutes = [
-    [14.5, 22.0, 30.5, 31.5],
-    [12.5, 42.5, 5.5, 58.5],
-    [14.0, -3.5, 54.0, 16.5],
-    [26.0, -24.5, 72.0, -2.5],
-    [-13.0, -8.0, -18.0, 18.0],
-    [-12.0, 38.0, -17.5, 55.0],
-    [-71.5, 126.0, -68.5, 141.0],
-    [76.0, 122.0, 96.0, 134.0],
-    [-15.5, -124.5, -5.5, -118.5], // under Lyceum 34 concrete pillars
-    [28.0, 17.5, 48.0, 27.5],
-    [-26.0, 18.0, -22.0, -2.0],
-    [18.0, 44.0, 32.0, 52.0],
-    [34.0, -16.0, 62.0, -2.0],
-    [60.0, 114.0, 84.0, 126.0],
+    [14.5, 20.5, 16.0, 34.5],    // SE kiosk plaza west walkway
+    [12.5, 42.5, 5.5, 58.5],     // Полісся-Продукт front walkway
+    [14.0, -3.5, 54.0, 16.5],    // Івана Мазепи north sidewalk
+    [26.0, -24.5, 72.0, -2.5],   // Мазепи 4 courtyard past 5 entrances
+    [-13.0, -8.0, -18.0, 18.0],  // Юрія Вороного lawn near 16-story tower
+    [-7.5, 36.0, -15.5, 54.0],   // Юрія Вороного east sidewalk
+    [-48.0, 78.0, -54.0, 88.0],  // Юрія Вороного west sidewalk north of Вороного 7
+    [76.0, 122.0, 96.0, 134.0],  // Central playground / Мазепи 3-А
+    [-14.5, -123.5, -6.5, -119.5], // Walkable Lyceum 34 concrete-pillar underpass
+    [32.0, 10.5, 52.0, 20.5],    // Івана Мазепи north verge east
+    [-26.0, 18.0, -22.0, -2.0],  // 16-story tower east lawn path
+    [8.0, 56.0, 2.0, 72.0],      // Полісся-Продукт south-west plaza
+    [36.0, -21.0, 64.0, -7.0],   // Мазепи 4 courtyard mid path
+    [60.0, 114.0, 84.0, 126.0],  // Central courtyard walkway
   ];
 
   walkerRoutes.forEach(([ax, az, bx, bz], idx) => {
@@ -462,35 +459,133 @@ export function createNeighborhoodNPCs() {
       hasCig: !isFemale ? Math.random() < 0.4 : Math.random() < 0.15,
     });
 
+    const startT = (idx / walkerRoutes.length) % 1;
+    const sx = ax + (bx - ax) * startT;
+    const sz = az + (bz - az) * startT;
+    const yaw = Math.atan2(bx - ax, bz - az);
+    char.npc.position.set(sx, 0, sz);
+    char.npc.rotation.y = yaw;
     group.add(char.npc);
-    const dist = Math.hypot(bx - ax, bz - az);
+
     animatedWalkers.push({
       char,
       ax,
       az,
       bx,
       bz,
-      speed: 1.15 + Math.random() * 0.4,
-      duration: dist / (1.15 + Math.random() * 0.4),
-      offset: idx * 3.1 + Math.random() * 4.0,
+      goingToB: true,
+      speed: 1.15 + Math.random() * 0.38,
+      stridePhase: idx * 1.3,
+      pos: new THREE.Vector3(sx, 0, sz),
     });
   });
 
-  function update(elapsedTime, beatPulse = 0) {
-    for (const w of animatedWalkers) {
-      const cycle = (elapsedTime + w.offset) % (w.duration * 2);
-      const forward = cycle < w.duration;
-      const t = forward ? cycle / w.duration : 1 - (cycle - w.duration) / w.duration;
+  function update(dt, elapsedTime, beatPulse = 0, playerPos = null, vehicleColliders = []) {
+    const safeDt = Math.min(dt, 0.08);
 
-      const x = w.ax + (w.bx - w.ax) * t;
-      const z = w.az + (w.bz - w.az) * t;
-      const dx = forward ? w.bx - w.ax : w.ax - w.bx;
-      const dz = forward ? w.bz - w.az : w.az - w.bz;
+    // 1. Stateful Walking NPCs with Personal-Space Separation, Vehicle Yield & Building Collision
+    for (let i = 0; i < animatedWalkers.length; i++) {
+      const w = animatedWalkers[i];
+      const tx = w.goingToB ? w.bx : w.ax;
+      const tz = w.goingToB ? w.bz : w.az;
 
-      w.char.npc.position.set(x, 0, z);
-      w.char.npc.rotation.y = Math.atan2(dx, dz);
+      let dx = tx - w.pos.x;
+      let dz = tz - w.pos.z;
+      const distToTarget = Math.hypot(dx, dz);
 
-      const stride = Math.sin(elapsedTime * 6.4 + w.offset) * 0.48;
+      if (distToTarget < 0.85) {
+        w.goingToB = !w.goingToB;
+      } else if (distToTarget > 0.01) {
+        dx /= distToTarget;
+        dz /= distToTarget;
+      }
+
+      // Personal-space separation from other walkers
+      let sepX = 0;
+      let sepZ = 0;
+      for (let j = 0; j < animatedWalkers.length; j++) {
+        if (i === j) continue;
+        const o = animatedWalkers[j];
+        const ox = w.pos.x - o.pos.x;
+        const oz = w.pos.z - o.pos.z;
+        const od = Math.hypot(ox, oz);
+        if (od > 0.01 && od < 1.35) {
+          const push = (1.35 - od) * 1.8;
+          sepX += (ox / od) * push;
+          sepZ += (oz / od) * push;
+        }
+      }
+
+      // Separation from fixed characters (Дімон, Сєрий, Вася, Аліна)
+      for (const fp of fixedPeople) {
+        const ox = w.pos.x - fp.x;
+        const oz = w.pos.z - fp.z;
+        const od = Math.hypot(ox, oz);
+        if (od > 0.01 && od < 1.3) {
+          const push = (1.3 - od) * 1.8;
+          sepX += (ox / od) * push;
+          sepZ += (oz / od) * push;
+        }
+      }
+
+      // Sidestep around the player when walking nearby
+      if (playerPos && playerPos.y < 3.5) {
+        const px = w.pos.x - playerPos.x;
+        const pz = w.pos.z - playerPos.z;
+        const pd = Math.hypot(px, pz);
+        if (pd > 0.01 && pd < 1.35) {
+          const push = (1.35 - pd) * 2.2;
+          sepX += (px / pd) * push;
+          sepZ += (pz / pd) * push;
+        }
+      }
+
+      // Pause / steer away if a car is right in front
+      let speedFactor = 1.0;
+      for (const vc of vehicleColliders) {
+        const vx = w.pos.x - vc.x;
+        const vz = w.pos.z - vc.z;
+        const vd = Math.hypot(vx, vz);
+        if (vd < vc.radius + 2.6) {
+          speedFactor = vd < vc.radius + 1.2 ? 0.0 : 0.45;
+          if (vd > 0.01) {
+            const push = (vc.radius + 2.6 - vd) * 1.5;
+            sepX += (vx / vd) * push;
+            sepZ += (vz / vd) * push;
+          }
+        }
+      }
+
+      let moveX = dx + sepX;
+      let moveZ = dz + sepZ;
+      const moveLen = Math.hypot(moveX, moveZ);
+      if (moveLen > 0.01) {
+        moveX /= moveLen;
+        moveZ /= moveLen;
+      }
+
+      const actualSpeed = w.speed * speedFactor;
+      const prevX = w.pos.x;
+      const prevZ = w.pos.z;
+      w.pos.x += moveX * actualSpeed * safeDt;
+      w.pos.z += moveZ * actualSpeed * safeDt;
+
+      // Resolve against buildings, kiosks, props, and cars
+      resolveCollisionXZ(w.pos, 0.42, vehicleColliders);
+
+      const movedDist = Math.hypot(w.pos.x - prevX, w.pos.z - prevZ);
+      const effSpeed = safeDt > 0 ? Math.min(w.speed, movedDist / safeDt) : 0;
+
+      w.char.npc.position.set(w.pos.x, 0, w.pos.z);
+      if (moveLen > 0.05 && actualSpeed > 0.1) {
+        const targetYaw = Math.atan2(moveX, moveZ);
+        w.char.npc.rotation.y = lerpAngle(w.char.npc.rotation.y, targetYaw, Math.min(1, safeDt * 6.5));
+      }
+
+      // Natural walk cycle scaled by actual speed (stops swinging legs when waiting)
+      const strideAmp = (effSpeed / w.speed) * 0.48;
+      w.stridePhase += effSpeed * 4.8 * safeDt;
+      const stride = Math.sin(w.stridePhase) * strideAmp;
       w.char.leftLeg.rotation.x = stride;
       w.char.rightLeg.rotation.x = -stride;
       w.char.leftArm.rotation.x = -stride * 0.65;
@@ -499,10 +594,12 @@ export function createNeighborhoodNPCs() {
       }
     }
 
+    // 2. ASX buddies nod their heads in rhythm with the rap beat
     for (const buddy of beatListeners) {
       buddy.headGroup.rotation.x = beatPulse * 0.24;
     }
 
+    // 3. Cigarette embers & rising smoke wisps
     for (const ce of cigEmbers) {
       const drag = 0.55 + 0.45 * Math.sin(elapsedTime * 2.2 + ce.phase);
       ce.emberMat.color.setRGB(1.0, 0.28 + drag * 0.25, 0.08);

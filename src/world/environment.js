@@ -300,7 +300,7 @@ export function createEnvironmentProps() {
   const rSouth = osmData.roads.find((r) => r.id === 86289551)?.points || [];
   const rMazepy = osmData.roads.find((r) => r.id === 272094222)?.points || [];
   const voronohoRoute = buildPathSampler([...rNorth, ...rSouth]);
-  const mazepyRoute = buildPathSampler(rMazepy);
+  const mazepyRoute = buildPathSampler([...rNorth, ...rMazepy]);
 
   // Iconic Yellow Zhytomyr "Рута" Marshrutka (boxy minibus with GAZelle nose & route board)
   function createMarshrutkaRuta(routeLabel = '19') {
@@ -963,8 +963,11 @@ export function createEnvironmentProps() {
   group.add(asxCar);
 
   const cars = [
-    { x: 40.5, z: 22.8, yaw: 1.11, color: 0x244280 },
-    { x: 46.5, z: 25.8, yaw: 1.11, color: 0x1e2228 },
+    { x: 31.0, z: 35.5, yaw: 1.11, color: 0x244280 },
+    { x: 36.0, z: 38.2, yaw: 1.11, color: 0x1e2228 },
+  ];
+  const parkedColliders = [
+    { x: asxPos.x, z: asxPos.z, radius: 2.15 },
   ];
   for (const c of cars) {
     if (isPointInAnyBuilding(c.x, c.z, 1.2)) continue;
@@ -972,6 +975,7 @@ export function createEnvironmentProps() {
     car.position.set(c.x, 0, c.z);
     car.rotation.y = c.yaw;
     group.add(car);
+    parkedColliders.push({ x: c.x, z: c.z, radius: 2.05 });
   }
 
   // Diverse animated night cars cruising both directions along Ivana Mazepy St & Yuriia Voronoho St
@@ -981,44 +985,129 @@ export function createEnvironmentProps() {
   const movingCar4 = createCar(0x222634); // dark sedan southbound Voronoho
   group.add(movingCar1, movingCar2, movingCar3, movingCar4);
 
+  function lerpAngle(a, b, t) {
+    let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    return a + diff * t;
+  }
+
+  const trafficVehicles = [
+    { mesh: ruta19, route: voronohoRoute, dir: 1, lane: 2.1, dist: 50, speed: 7.5, maxSpeed: 7.8, radius: 2.7, isVoronoho: true, yawInit: false },
+    { mesh: movingCar4, route: voronohoRoute, dir: 1, lane: 2.1, dist: 215, speed: 9.5, maxSpeed: 10.2, radius: 2.1, isVoronoho: true, yawInit: false },
+    { mesh: ruta25, route: voronohoRoute, dir: -1, lane: -2.1, dist: 130, speed: 7.2, maxSpeed: 7.4, radius: 2.7, isVoronoho: true, yawInit: false },
+    { mesh: movingCar2, route: voronohoRoute, dir: -1, lane: -2.1, dist: 310, speed: 9.5, maxSpeed: 10.5, radius: 2.1, isVoronoho: true, yawInit: false },
+    { mesh: movingCar1, route: mazepyRoute, dir: 1, lane: 1.8, dist: 85, speed: 9.0, maxSpeed: 9.6, radius: 2.1, isVoronoho: false, yawInit: false },
+    { mesh: movingCar3, route: mazepyRoute, dir: -1, lane: -1.8, dist: 245, speed: 8.8, maxSpeed: 9.2, radius: 2.1, isVoronoho: false, yawInit: false },
+  ];
+
+  // Initialize initial positions for collision queries on frame 0
+  for (const v of trafficVehicles) {
+    if (v.route.totalLen <= 10) continue;
+    const pose = v.route.sample(v.dist, v.lane);
+    v.mesh.position.set(pose.x, 0, pose.z);
+    v.mesh.rotation.y = v.dir === 1 ? pose.yaw : pose.yaw + Math.PI;
+    v.yawInit = true;
+  }
+
+  function getVehicleColliders() {
+    const list = [...parkedColliders];
+    for (const v of trafficVehicles) {
+      list.push({
+        x: v.mesh.position.x,
+        z: v.mesh.position.z,
+        radius: v.radius,
+      });
+    }
+    return list;
+  }
+
   let beatPulse = 0;
   function setBeatPulse(val) {
     beatPulse = val;
   }
 
-  function update(elapsedTime, tripIntensity = 1.0) {
-    // 1. Two Yellow Zhytomyr "Рута" Marshrutkas in opposite lanes on Юрія Вороного
-    if (voronohoRoute.totalLen > 10) {
-      const r19Pose = voronohoRoute.sample(elapsedTime * 7.8 + 75, 2.1);
-      ruta19.position.set(r19Pose.x, 0, r19Pose.z);
-      ruta19.rotation.y = r19Pose.yaw;
+  function update(dt, elapsedTime, tripIntensity = 1.0, playerPos = null) {
+    const safeDt = Math.min(dt, 0.08);
+    const JUNC_X = 0.64;
+    const JUNC_Z = 2.0;
 
-      const revBus = voronohoRoute.totalLen - ((elapsedTime * 7.4 + 190) % voronohoRoute.totalLen);
-      const r25Pose = voronohoRoute.sample(revBus, -2.1);
-      ruta25.position.set(r25Pose.x, 0, r25Pose.z);
-      ruta25.rotation.y = r25Pose.yaw + Math.PI;
+    // 1. Stateful Braking & Yielding Traffic Controller (zero vehicle collisions!)
+    const voronohoInJunction = trafficVehicles.some(
+      (v) => v.isVoronoho && Math.hypot(v.mesh.position.x - JUNC_X, v.mesh.position.z - JUNC_Z) < 19.5
+    );
 
-      // Northbound & southbound night cars on Юрія Вороного
-      const revCar = voronohoRoute.totalLen - ((elapsedTime * 11.2 + 45) % voronohoRoute.totalLen);
-      const c2Pose = voronohoRoute.sample(revCar, -2.1);
-      movingCar2.position.set(c2Pose.x, 0, c2Pose.z);
-      movingCar2.rotation.y = c2Pose.yaw + Math.PI;
+    for (const v of trafficVehicles) {
+      if (v.route.totalLen <= 10) continue;
+      let targetSpeed = v.maxSpeed;
+      const len = v.route.totalLen;
 
-      const c4Pose = voronohoRoute.sample(elapsedTime * 11.8 + 260, 2.1);
-      movingCar4.position.set(c4Pose.x, 0, c4Pose.z);
-      movingCar4.rotation.y = c4Pose.yaw;
-    }
+      // Same-lane following distance check
+      for (const other of trafficVehicles) {
+        if (other === v || other.route !== v.route || other.dir !== v.dir) continue;
+        const ahead = v.dir === 1
+          ? (other.dist - v.dist + len) % len
+          : (v.dist - other.dist + len) % len;
+        if (ahead > 0.1 && ahead < 18.0) {
+          if (ahead < 10.0) {
+            targetSpeed = 0;
+          } else {
+            targetSpeed = Math.min(targetSpeed, other.speed * 0.85);
+          }
+        }
+      }
 
-    // 2. Two-way night cars along Івана Мазепи
-    if (mazepyRoute.totalLen > 10) {
-      const c1Pose = mazepyRoute.sample(elapsedTime * 10.2, 1.8);
-      movingCar1.position.set(c1Pose.x, 0, c1Pose.z);
-      movingCar1.rotation.y = c1Pose.yaw;
+      // Current pose & forward vector
+      const vx = v.mesh.position.x;
+      const vz = v.mesh.position.z;
+      const fx = Math.sin(v.mesh.rotation.y);
+      const fz = Math.cos(v.mesh.rotation.y);
 
-      const revMaz = mazepyRoute.totalLen - ((elapsedTime * 9.6 + 60) % mazepyRoute.totalLen);
-      const c3Pose = mazepyRoute.sample(revMaz, -1.8);
-      movingCar3.position.set(c3Pose.x, 0, c3Pose.z);
-      movingCar3.rotation.y = c3Pose.yaw + Math.PI;
+      // Intersection yield: Mazepy vehicles approaching junction yield to Voronoho traffic
+      const distToJunc = Math.hypot(JUNC_X - vx, JUNC_Z - vz);
+      const headingTowardJunc = (JUNC_X - vx) * fx + (JUNC_Z - vz) * fz > 0;
+      if (!v.isVoronoho && voronohoInJunction && headingTowardJunc && distToJunc > 7.5 && distToJunc < 18.5) {
+        targetSpeed = 0;
+      }
+
+      // Cross-traffic proximity brake so no two cars ever intersect even during turns
+      for (const other of trafficVehicles) {
+        if (other === v || other.route === v.route) continue;
+        const dx = other.mesh.position.x - vx;
+        const dz = other.mesh.position.z - vz;
+        const d = Math.hypot(dx, dz);
+        const fwdDot = d > 0.01 ? (dx * fx + dz * fz) / d : 0;
+        if (d < 11.5 && fwdDot > 0.35) {
+          targetSpeed = 0;
+        }
+      }
+
+      // Pedestrian yield for the player when walking near ground level
+      if (playerPos && playerPos.y < 3.5) {
+        const pdx = playerPos.x - vx;
+        const pdz = playerPos.z - vz;
+        const pDist = Math.hypot(pdx, pdz);
+        if (pDist < 10.5 && pDist > 0.1) {
+          const fwd = pdx * fx + pdz * fz;
+          const lat = Math.abs(-pdx * fz + pdz * fx);
+          if (fwd > 0 && fwd < 10.0 && lat < 2.5) {
+            targetSpeed = 0;
+          }
+        }
+      }
+
+      const accelRate = targetSpeed < v.speed ? 14.0 : 5.5;
+      if (v.speed < targetSpeed) {
+        v.speed = Math.min(targetSpeed, v.speed + accelRate * safeDt);
+      } else {
+        v.speed = Math.max(targetSpeed, v.speed - accelRate * safeDt);
+      }
+
+      v.dist = (v.dist + v.dir * v.speed * safeDt + len) % len;
+      const pose = v.route.sample(v.dist, v.lane);
+      v.mesh.position.set(pose.x, 0, pose.z);
+      const targetYaw = v.dir === 1 ? pose.yaw : pose.yaw + Math.PI;
+      v.mesh.rotation.y = v.yawInit ? lerpAngle(v.mesh.rotation.y, targetYaw, Math.min(1, safeDt * 7.5)) : targetYaw;
+      v.yawInit = true;
     }
 
     // 3. High-Flying UFO (y=68m, well above 52m 16-story tower) + Periodic Tractor-Beam Spotlight
@@ -1082,5 +1171,5 @@ export function createEnvironmentProps() {
     pLight2.intensity = 14 + 16 * tripIntensity;
   }
 
-  return { group, update, asxPosition: asxPos, setBeatPulse };
+  return { group, update, asxPosition: asxPos, setBeatPulse, getVehicleColliders };
 }
