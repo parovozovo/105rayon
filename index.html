@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Житомир VR — Нічний район</title>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="start-overlay" class="overlay">
+      <div class="overlay-card">
+        <h1>Житомир VR — Нічний район</h1>
+        <p class="subtitle">
+          Перехрестя Гагаріна / Юрія Вороного — Івана Мазепи · Житомир
+        </p>
+        <div class="controls-grid">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — ходити</div>
+          <div><kbd>Мишка</kbd> / 👆 — огляд</div>
+          <div><kbd>Shift</kbd> — біг</div>
+          <div><kbd>F</kbd> — режим польоту (<kbd>Space</kbd>/<kbd>C</kbd>)</div>
+          <div><kbd>G</kbd> — яскравий неон / спокійна ніч</div>
+          <div><kbd>1</kbd>–<kbd>5</kbd> — швидкі точки</div>
+        </div>
+        <button id="start-btn" type="button">Почати прогулянку</button>
+        <p class="vr-note">
+          Для Meta Quest 2 натисніть кнопку <strong>ENTER VR</strong> внизу екрана.<br />
+          У VR: лівий стік — рух, правий стік — поворот. На телефоні — джойстик і свайп.
+        </p>
+      </div>
+    </div>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <span id="mode-badge" class="badge">Пішки</span>
+        <span id="trip-badge" class="badge badge-neon">Неоновий вайб</span>
+      </div>
+      <div class="hud-hint">
+        <kbd>WASD</kbd> рух · <kbd>Shift</kbd> біг · <kbd>F</kbd> політ · <kbd>G</kbd> вайб · <kbd>1-5</kbd> точки · <kbd>ESC</kbd> меню
+      </div>
+    </div>
+
+    <div id="mobile-controls" class="mobile-controls hidden">
+      <div id="joy-base" class="joy-base">
+        <div id="joy-knob" class="joy-knob"></div>
+      </div>
+      <div class="mobile-actions">
+        <button id="mob-spot-btn" class="mob-btn" type="button">Точка ↻</button>
+        <button id="mob-vibe-btn" class="mob-btn" type="button">Неон</button>
+        <button id="mob-menu-btn" class="mob-btn" type="button">Меню</button>
+      </div>
+    </div>
+
+    <div id="crosshair" class="crosshair hidden"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
