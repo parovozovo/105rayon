@@ -4,11 +4,10 @@ import {
   getPolygonEdges,
 } from '../geometryUtils.js';
 import {
-  createSchoolFacadeTexture,
   createKhrushchyovkaTexture,
   createSilicateBrickTexture,
   createWindowTexture,
-  createSchoolSignTexture,
+  createCafeValeriyaSignTexture,
   createStairwellWindowTexture,
   createGlowSpriteTexture,
 } from '../textures.js';
@@ -33,14 +32,6 @@ export function createOsmBuildings(buildings) {
 
   const glowWhite = createGlowSpriteTexture('#ffffff');
 
-  const schoolTex = createSchoolFacadeTexture(0.14, 0.09);
-  const schoolWallMat = new THREE.MeshStandardMaterial({
-    map: schoolTex,
-    emissive: new THREE.Color(0xffffff),
-    emissiveMap: schoolTex,
-    emissiveIntensity: 0.25,
-    roughness: 0.88,
-  });
   const schoolRoofMat = new THREE.MeshStandardMaterial({ color: 0x323640, roughness: 0.92 });
   const concreteTrimMat = new THREE.MeshStandardMaterial({ color: 0x9aa0b0, roughness: 0.88 });
   const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x242832, roughness: 0.55 });
@@ -91,15 +82,6 @@ export function createOsmBuildings(buildings) {
     roughness: 0.4,
   });
 
-  const schoolSignTex = createSchoolSignTexture();
-  const schoolSignMat = new THREE.MeshStandardMaterial({
-    map: schoolSignTex,
-    emissive: new THREE.Color(0xffe082),
-    emissiveMap: schoolSignTex,
-    emissiveIntensity: 0.75,
-    roughness: 0.45,
-  });
-
   const stairList = [];
   const cozyWinList = [];
   const dummy = new THREE.Object3D();
@@ -109,60 +91,7 @@ export function createOsmBuildings(buildings) {
     const t = b.tags || {};
     const levels = parseInt(t['building:levels'] || '0', 10);
 
-    // 1. Ліцей № 34 (relation 3503418)
-    if (b.id === 3503418 || t.building === 'school') {
-      const h = (levels || 3) * 3.6;
-      const body = new THREE.Mesh(
-        extrudePolygon(b.outer, h, { holes: b.holes }),
-        schoolWallMat
-      );
-      body.castShadow = true;
-      body.receiveShadow = true;
-      group.add(body);
-
-      const roof = new THREE.Mesh(
-        extrudePolygon(b.outer, 0.35, { holes: b.holes, yBottom: h }),
-        schoolRoofMat
-      );
-      group.add(roof);
-
-      // Front entrance portico & glowing "ЛІЦЕЙ № 34" sign facing south/west
-      if (b.id === 3503418) {
-        const edges = getPolygonEdges(b.outer);
-        const frontEdge = edges.find((e) => e.len > 22 && e.nz > 0.4);
-        if (frontEdge) {
-          const mx = (frontEdge.p0[0] + frontEdge.p1[0]) * 0.5;
-          const mz = (frontEdge.p0[1] + frontEdge.p1[1]) * 0.5;
-          const portico = new THREE.Group();
-          portico.position.set(mx, 0, mz);
-          portico.rotation.y = frontEdge.yaw;
-
-          const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.35, 2.8), concreteTrimMat);
-          canopy.position.set(0, 3.8, 1.4);
-          const steps = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.5, 1.8), concreteTrimMat);
-          steps.position.set(0, 0.25, 0.9);
-          const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.9), schoolSignMat);
-          sign.position.set(0, 4.45, 2.75);
-          const halo = new THREE.Sprite(
-            new THREE.SpriteMaterial({
-              map: glowWhite,
-              color: 0xffd27a,
-              blending: THREE.AdditiveBlending,
-              transparent: true,
-              opacity: 0.75,
-              depthWrite: false,
-            })
-          );
-          halo.position.set(0, 3.4, 2.2);
-          halo.scale.set(4.5, 4.5, 1);
-          portico.add(canopy, steps, sign, halo);
-          group.add(portico);
-        }
-      }
-      continue;
-    }
-
-    // 2. Kindergartens (Дитячий садок № 70 & № 57)
+    // 1. Kindergartens (Дитячий садок № 70 & № 57)
     if (t.building === 'kindergarten') {
       const h = (levels || 2) * 3.5;
       const body = new THREE.Mesh(extrudePolygon(b.outer, h), kinderMat);
@@ -307,6 +236,57 @@ export function createOsmBuildings(buildings) {
     inst.instanceMatrix.needsUpdate = true;
     group.add(inst);
   }
+
+  // Real location of "Кафе Валерія": west side of вул. Юрія Вороного, north of 3rd Hospitalnyi Ln
+  const cafeGroup = new THREE.Group();
+  cafeGroup.position.set(-77.5, 0, 133.5);
+  cafeGroup.rotation.y = 1.08; // east facade faces straight across Юрія Вороного St toward Вороного 7
+
+  const cafeBody = new THREE.Mesh(
+    new THREE.BoxGeometry(15.0, 5.8, 9.8),
+    new THREE.MeshStandardMaterial({ color: 0xb0947a, roughness: 0.86 })
+  );
+  cafeBody.position.y = 2.9;
+  cafeBody.castShadow = true;
+  cafeBody.receiveShadow = true;
+  cafeGroup.add(cafeBody);
+
+  const cafeRoof = new THREE.Mesh(
+    new THREE.BoxGeometry(15.6, 0.45, 10.4),
+    houseRoofMat
+  );
+  cafeRoof.position.y = 6.0;
+  cafeGroup.add(cafeRoof);
+
+  const cafeTex = createCafeValeriyaSignTexture();
+  const cafeFront = new THREE.Mesh(
+    new THREE.PlaneGeometry(10.8, 3.1),
+    new THREE.MeshStandardMaterial({
+      map: cafeTex,
+      emissive: new THREE.Color(0xffb868),
+      emissiveMap: cafeTex,
+      emissiveIntensity: 0.92,
+      roughness: 0.45,
+    })
+  );
+  cafeFront.position.set(0, 1.65, 4.94);
+  cafeGroup.add(cafeFront);
+
+  const cafeHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowWhite,
+      color: 0xff922e,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    })
+  );
+  cafeHalo.position.set(0, 2.7, 5.4);
+  cafeHalo.scale.set(8.5, 8.5, 1);
+  cafeGroup.add(cafeHalo);
+
+  group.add(cafeGroup);
 
   return group;
 }

@@ -6,8 +6,10 @@ import { createPsychedelicAtmosphere } from './world/psychedelicSky.js';
 import { createHeroTower16 } from './world/buildings/HeroTower16.js';
 import { createHeroKiosks } from './world/buildings/HeroKiosks.js';
 import { createPolygonPanelkas } from './world/buildings/PolygonPanelka.js';
+import { createHeroSchool34 } from './world/buildings/HeroSchool34.js';
 import { createOsmBuildings } from './world/buildings/OsmBuildings.js';
 import { createEnvironmentProps } from './world/environment.js';
+import { createProximityRapAudio } from './world/carAudio.js';
 import { createDesktopControls } from './controls/DesktopControls.js';
 import { createTouchControls } from './controls/TouchControls.js';
 import { createVRControls } from './controls/VRControls.js';
@@ -19,22 +21,25 @@ const startBtn = document.getElementById('start-btn');
 const hudEl = document.getElementById('hud');
 const crosshairEl = document.getElementById('crosshair');
 const modeBadge = document.getElementById('mode-badge');
-const tripBadge = document.getElementById('trip-badge');
 const mobileControlsEl = document.getElementById('mobile-controls');
 const joyBaseEl = document.getElementById('joy-base');
 const joyKnobEl = document.getElementById('joy-knob');
 const mobSpotBtn = document.getElementById('mob-spot-btn');
-const mobVibeBtn = document.getElementById('mob-vibe-btn');
 const mobMenuBtn = document.getElementById('mob-menu-btn');
+const mobUpBtn = document.getElementById('mob-up-btn');
+const mobDownBtn = document.getElementById('mob-down-btn');
 
-const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+// True mobile coarse-pointer check (never misclassifies Windows touch-screen laptops!)
+const isCoarsePointer =
+  window.matchMedia('(pointer: coarse)').matches &&
+  !window.matchMedia('(pointer: fine)').matches;
 
 // --- Renderer ---
 const renderer = new THREE.WebGLRenderer({
-  antialias: !isTouchDevice,
+  antialias: !isCoarsePointer,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouchDevice ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isCoarsePointer ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -47,7 +52,7 @@ appEl.appendChild(renderer.domElement);
 // --- Scene & Camera ---
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b051c);
-scene.fog = new THREE.FogExp2(0x160a2e, 0.0036);
+scene.fog = new THREE.FogExp2(0x180930, 0.0036);
 
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.25, 700);
 camera.rotation.order = 'YXZ';
@@ -55,13 +60,13 @@ camera.position.copy(DISTRICT_COORDS.spawn);
 camera.lookAt(DISTRICT_COORDS.spawnLookAt);
 
 // --- Night-Only Neon Lighting ---
-const hemiLight = new THREE.HemisphereLight(0x8868d8, 0x162b26, 0.85);
+const hemiLight = new THREE.HemisphereLight(0x946ee8, 0x163029, 0.9);
 scene.add(hemiLight);
 
 const moonLight = new THREE.DirectionalLight(0xaad4ff, 0.92);
 moonLight.position.set(-75, 90, -45);
 moonLight.castShadow = true;
-const shadowRes = isTouchDevice ? 1024 : 2048;
+const shadowRes = isCoarsePointer ? 1024 : 2048;
 moonLight.shadow.mapSize.set(shadowRes, shadowRes);
 moonLight.shadow.camera.near = 15;
 moonLight.shadow.camera.far = 310;
@@ -78,16 +83,20 @@ scene.add(moonLight.target);
 // --- Partition OSM Buildings ---
 const KIOSK_IDS = new Set([793184472, 793184473, 793184474, 793184475]);
 const PANEL9_IDS = new Set([205878982, 205879008, 292488229, 337257275, 337257274]);
+const SCHOOL_IDS = new Set([3503418, 336633234, 260938181]);
 
 const tower16Data = osmData.buildings.find((b) => b.id === 292488204);
 const kioskList = osmData.buildings.filter((b) => KIOSK_IDS.has(b.id));
 const panel9List = osmData.buildings.filter(
   (b) => PANEL9_IDS.has(b.id) || b.tags['building:levels'] === '9'
 );
+const schoolList = osmData.buildings.filter((b) => SCHOOL_IDS.has(b.id));
+
 const usedIds = new Set([
   ...(tower16Data ? [tower16Data.id] : []),
   ...kioskList.map((b) => b.id),
   ...panel9List.map((b) => b.id),
+  ...schoolList.map((b) => b.id),
 ]);
 const otherBuildings = osmData.buildings.filter((b) => !usedIds.has(b.id));
 
@@ -107,45 +116,24 @@ scene.add(heroKiosks);
 const panelkas = createPolygonPanelkas(panel9List);
 scene.add(panelkas.group);
 
+const heroSchool34 = createHeroSchool34(schoolList);
+scene.add(heroSchool34);
+
 const osmBuildings = createOsmBuildings(otherBuildings);
 scene.add(osmBuildings);
 
 const envProps = createEnvironmentProps();
 scene.add(envProps.group);
 
-// --- Neon Atmosphere Toggle (G) ---
-let neonVibe = true;
-function getNeonIntensity() {
-  return neonVibe ? 1.0 : 0.22;
-}
-
-function applyVibeState() {
-  if (neonVibe) {
-    scene.fog.color.setHex(0x180930);
-    scene.fog.density = 0.0036;
-    hemiLight.color.setHex(0x946ee8);
-    hemiLight.groundColor.setHex(0x163029);
-    hemiLight.intensity = 0.9;
-    tripBadge.textContent = 'Неоновий вайб';
-  } else {
-    scene.fog.color.setHex(0x111526);
-    scene.fog.density = 0.003;
-    hemiLight.color.setHex(0x6e84b8);
-    hemiLight.groundColor.setHex(0x1a2024);
-    hemiLight.intensity = 0.7;
-    tripBadge.textContent = 'Спокійна ніч';
-  }
-}
-
-applyVibeState();
+const carAudio = createProximityRapAudio(envProps.asxPosition);
 
 // --- Quick Bookmarks (1-5) ---
 const BOOKMARKS = {
-  1: { pos: new THREE.Vector3(0, 1.68, 0), lookAt: new THREE.Vector3(-24, 11, 4) },
-  2: { pos: new THREE.Vector3(46, 1.68, -28), lookAt: new THREE.Vector3(56, 9, -8) },
-  3: { pos: new THREE.Vector3(108, 1.68, 112), lookAt: new THREE.Vector3(82, 7, 146) },
-  4: { pos: new THREE.Vector3(-12, 1.68, -214), lookAt: new THREE.Vector3(32, 6, -162) },
-  5: { pos: new THREE.Vector3(24, 56, 36), lookAt: new THREE.Vector3(-12, 6, -4) },
+  1: { pos: new THREE.Vector3(0, 1.68, 0), lookAt: new THREE.Vector3(-24, 11, 4) },          // Перехрестя (16-ка + кіоски)
+  2: { pos: new THREE.Vector3(1.5, 1.68, 46.5), lookAt: new THREE.Vector3(20, 4, 54) },     // Полісся-Продукт + білий Mitsubishi ASX
+  3: { pos: new THREE.Vector3(46, 1.68, -28), lookAt: new THREE.Vector3(56, 9, -8) },       // Двір Мазепи 4 (5 під'їздів)
+  4: { pos: new THREE.Vector3(-24, 1.68, -126), lookAt: new THREE.Vector3(-4, 5, -120) },   // Ліцей № 34: стара/нова будівля і прохід під корпусом
+  5: { pos: new THREE.Vector3(24, 56, 36), lookAt: new THREE.Vector3(-12, 6, -4) },         // Огляд району з висоти
 };
 let currentBookmark = 1;
 
@@ -167,17 +155,13 @@ const vrControls = createVRControls(renderer, scene, camera);
 
 const desktopControls = createDesktopControls(camera, renderer.domElement, {
   onLockChange: (locked) => {
-    if (renderer.xr.isPresenting || touchControls.isActive()) return;
+    if (renderer.xr.isPresenting) return;
     startOverlay.classList.toggle('hidden', locked);
     hudEl.classList.toggle('hidden', !locked);
-    crosshairEl.classList.toggle('hidden', !locked);
+    crosshairEl.classList.toggle('hidden', !locked || touchControls.isActive());
   },
   onToggleFly: (fly) => {
     modeBadge.textContent = fly ? 'Політ' : 'Пішки';
-  },
-  onToggleTrip: () => {
-    neonVibe = !neonVibe;
-    applyVibeState();
   },
   onTeleport: teleportTo,
 });
@@ -186,27 +170,41 @@ const touchControls = createTouchControls(camera, renderer.domElement, {
   joyBase: joyBaseEl,
   joyKnob: joyKnobEl,
   spotBtn: mobSpotBtn,
-  vibeBtn: mobVibeBtn,
   menuBtn: mobMenuBtn,
+  upBtn: mobUpBtn,
+  downBtn: mobDownBtn,
   onCycleSpot: () => {
     const next = (currentBookmark % 5) + 1;
     teleportTo(next);
   },
-  onToggleVibe: () => {
-    neonVibe = !neonVibe;
-    applyVibeState();
-  },
   onOpenMenu: () => {
+    desktopControls.deactivate();
     startOverlay.classList.remove('hidden');
     hudEl.classList.add('hidden');
     mobileControlsEl.classList.add('hidden');
   },
+  onSetFly: (enabled) => {
+    desktopControls.setFlyMode(enabled);
+  },
 });
 
+// Auto-reveal mobile touch overlay if a real touch occurs on a hybrid device
+window.addEventListener(
+  'touchstart',
+  () => {
+    if (!renderer.xr.isPresenting && startOverlay.classList.contains('hidden')) {
+      mobileControlsEl.classList.remove('hidden');
+      crosshairEl.classList.add('hidden');
+      touchControls.setActive(true);
+    }
+  },
+  { passive: true }
+);
+
 startBtn.addEventListener('click', () => {
-  if (isTouchDevice) {
-    startOverlay.classList.add('hidden');
-    hudEl.classList.remove('hidden');
+  carAudio.resume();
+  if (isCoarsePointer) {
+    desktopControls.activateFallback();
     mobileControlsEl.classList.remove('hidden');
     crosshairEl.classList.add('hidden');
     touchControls.setActive(true);
@@ -216,7 +214,9 @@ startBtn.addEventListener('click', () => {
 });
 
 renderer.xr.addEventListener('sessionstart', () => {
+  carAudio.resume();
   touchControls.setActive(false);
+  desktopControls.deactivate();
   startOverlay.classList.add('hidden');
   hudEl.classList.add('hidden');
   mobileControlsEl.classList.add('hidden');
@@ -236,26 +236,30 @@ window.addEventListener('resize', () => {
 
 // --- Render Loop (WebXR compatible) ---
 const clock = new THREE.Clock();
+const listenerPos = new THREE.Vector3();
 let elapsedTime = 0;
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   elapsedTime += dt;
-  const neon = getNeonIntensity();
 
   if (renderer.xr.isPresenting) {
     vrControls.update(dt);
-  } else if (touchControls.isActive()) {
-    touchControls.update(dt);
+    renderer.xr.getCamera().getWorldPosition(listenerPos);
   } else {
     desktopControls.update(dt);
+    touchControls.update(dt);
+    listenerPos.copy(camera.position);
   }
 
-  atmosphere.update(elapsedTime, neon);
+  const beatPulse = carAudio.update(listenerPos);
+  envProps.setBeatPulse(beatPulse);
+
+  atmosphere.update(elapsedTime, 1.0);
   districtBase.update(elapsedTime);
-  heroTower16?.update(elapsedTime, neon);
-  panelkas.update(elapsedTime, neon);
-  envProps.update(elapsedTime, neon);
+  heroTower16?.update(elapsedTime, 1.0);
+  panelkas.update(elapsedTime, 1.0);
+  envProps.update(elapsedTime, 1.0);
 
   renderer.render(scene, camera);
 });

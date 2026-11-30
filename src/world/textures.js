@@ -591,46 +591,53 @@ export function createChevronSignTexture() {
 }
 
 /**
- * Ground-floor neon commercial annex fascia strip on Юрія Вороного 5 behind the SE kiosks:
- * glowing АПТЕКА (green cross), ПРОДУКТИ 24 (cyan), АПТЕКА / ОПТИКА.
+ * Vivid green-and-yellow/white glowing "ПОЛІССЯ-ПРОДУКТ" supermarket facade
+ * on Юрія Вороного 5.
  */
-export function createShopStripTexture() {
+export function createPolissyaProduktTexture() {
   const w = 512;
-  const h = 128;
+  const h = 144;
   const { canvas, ctx } = makeCanvas(w, h);
 
-  ctx.fillStyle = '#2d323c';
+  ctx.fillStyle = '#243038';
   ctx.fillRect(0, 0, w, h);
 
-  // Colored glowing fascia signs
-  ctx.fillStyle = '#12549c';
-  ctx.fillRect(0, 0, 165, 38);
-  ctx.fillStyle = '#28f078';
-  ctx.fillRect(14, 14, 20, 8);
-  ctx.fillRect(20, 8, 8, 20);
-  ctx.fillStyle = '#ffe966';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.fillText('АПТЕКА', 44, 26);
+  // Bright supermarket green fascia banner
+  ctx.fillStyle = '#0f8a3c';
+  ctx.fillRect(0, 0, w, 46);
+  ctx.fillStyle = '#f8d22a';
+  ctx.fillRect(0, 42, w, 5);
 
-  ctx.fillStyle = '#2b2042';
-  ctx.fillRect(165, 0, 175, 38);
-  ctx.fillStyle = '#4ff7ff';
-  ctx.font = 'bold 18px sans-serif';
-  ctx.fillText('ПРОДУКТИ 24', 180, 25);
+  // Stylized cart icon + bold title
+  ctx.strokeStyle = '#ffea5c';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(24, 14, 24, 16);
+  ctx.fillStyle = '#ffea5c';
+  ctx.beginPath();
+  ctx.arc(28, 34, 3, 0, Math.PI * 2);
+  ctx.arc(44, 34, 3, 0, Math.PI * 2);
+  ctx.fill();
 
-  ctx.fillStyle = '#146b48';
-  ctx.fillRect(340, 0, 172, 38);
-  ctx.fillStyle = '#d4ff6e';
-  ctx.font = 'bold 18px sans-serif';
-  ctx.fillText('ОПТИКА / АПТЕКА', 348, 25);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ПОЛІССЯ-ПРОДУКТ', w * 0.54, 23);
 
-  // Illuminated storefront windows
-  for (let x = 22; x < w - 40; x += 86) {
-    ctx.fillStyle = x > 280 ? '#9affb8' : '#7ae7ff';
-    ctx.fillRect(x, 46, 62, 66);
-    ctx.strokeStyle = '#d2d5d8';
+  // Illuminated grocery storefront windows + central double glass entrance
+  for (let x = 22; x < w - 50; x += 82) {
+    const isDoor = x > 180 && x < 280;
+    ctx.fillStyle = isDoor ? '#c8f6ff' : '#ffe8a8';
+    ctx.fillRect(x, 56, isDoor ? 72 : 64, isDoor ? 84 : 66);
+    ctx.strokeStyle = isDoor ? '#0f8a3c' : '#d8e0e6';
     ctx.lineWidth = 3;
-    ctx.strokeRect(x, 46, 62, 66);
+    ctx.strokeRect(x, 56, isDoor ? 72 : 64, isDoor ? 84 : 66);
+    if (isDoor) {
+      ctx.beginPath();
+      ctx.moveTo(x + 36, 56);
+      ctx.lineTo(x + 36, 140);
+      ctx.stroke();
+    }
   }
 
   return finalizeTexture(canvas, { repeatX: 1, repeatY: 1 });

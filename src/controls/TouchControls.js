@@ -4,12 +4,12 @@ import * as THREE from 'three';
  * Dual-touch mobile controls:
  * - Virtual left thumbstick (`#joy-base` / `#joy-knob`) for XZ walking relative to look direction
  * - Touch-drag anywhere on the canvas to look around (yaw + clamped pitch)
- * - Compact mobile buttons for cycling bookmarks, toggling neon intensity, and opening menu
+ * - Hold ↑ / ↓ buttons on the right to fly up and down!
  */
 export function createTouchControls(
   camera,
   domElement,
-  { joyBase, joyKnob, spotBtn, vibeBtn, menuBtn, onCycleSpot, onToggleVibe, onOpenMenu } = {}
+  { joyBase, joyKnob, spotBtn, menuBtn, upBtn, downBtn, onCycleSpot, onOpenMenu, onSetFly } = {}
 ) {
   const EYE_HEIGHT = 1.68;
   const MAX_JOY_RADIUS = 40;
@@ -19,10 +19,12 @@ export function createTouchControls(
   let lookTouchId = null;
   let joyOriginX = 0;
   let joyOriginY = 0;
-  let joyVecX = 0; // -1..1 right
-  let joyVecY = 0; // -1..1 forward (up on screen = -1 dy -> +1 forward)
+  let joyVecX = 0;
+  let joyVecY = 0;
   let lastLookX = 0;
   let lastLookY = 0;
+  let flyUpHeld = false;
+  let flyDownHeld = false;
 
   const forwardVec = new THREE.Vector3();
   const rightVec = new THREE.Vector3();
@@ -120,8 +122,33 @@ export function createTouchControls(
   window.addEventListener('touchend', onWindowTouchEnd);
   window.addEventListener('touchcancel', onWindowTouchEnd);
 
+  const bindHold = (btn, onSet) => {
+    if (!btn) return;
+    const start = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onSet(true);
+    };
+    const end = (e) => {
+      e.preventDefault();
+      onSet(false);
+    };
+    btn.addEventListener('touchstart', start, { passive: false });
+    btn.addEventListener('touchend', end, { passive: false });
+    btn.addEventListener('touchcancel', end);
+    btn.addEventListener('mousedown', start);
+    btn.addEventListener('mouseup', end);
+    btn.addEventListener('mouseleave', () => onSet(false));
+  };
+
+  bindHold(upBtn, (v) => {
+    flyUpHeld = v;
+  });
+  bindHold(downBtn, (v) => {
+    flyDownHeld = v;
+  });
+
   spotBtn?.addEventListener('click', () => onCycleSpot?.());
-  vibeBtn?.addEventListener('click', () => onToggleVibe?.());
   menuBtn?.addEventListener('click', () => {
     setActive(false);
     onOpenMenu?.();
@@ -132,32 +159,49 @@ export function createTouchControls(
     if (!active) {
       resetJoystick();
       lookTouchId = null;
+      flyUpHeld = false;
+      flyDownHeld = false;
     }
   }
 
   function update(dt) {
     if (!active) return;
-    if (Math.abs(joyVecX) < 0.06 && Math.abs(joyVecY) < 0.06) return;
 
-    camera.getWorldDirection(forwardVec);
-    forwardVec.y = 0;
-    if (forwardVec.lengthSq() > 0.0001) {
-      forwardVec.normalize();
+    const hasStick = Math.abs(joyVecX) >= 0.06 || Math.abs(joyVecY) >= 0.06;
+    if (!hasStick && !flyUpHeld && !flyDownHeld) return;
+
+    const isFlying = camera.position.y > EYE_HEIGHT + 0.15 || flyUpHeld;
+    const speed = isFlying ? 11.0 : 4.8;
+
+    if (hasStick) {
+      camera.getWorldDirection(forwardVec);
+      forwardVec.y = 0;
+      if (forwardVec.lengthSq() > 0.0001) {
+        forwardVec.normalize();
+      }
+      rightVec.crossVectors(forwardVec, camera.up).normalize();
+
+      moveVec.set(0, 0, 0);
+      moveVec.addScaledVector(forwardVec, joyVecY);
+      moveVec.addScaledVector(rightVec, joyVecX);
+      if (moveVec.lengthSq() > 1) moveVec.normalize();
+
+      camera.position.addScaledVector(moveVec, speed * dt);
+      camera.position.x = THREE.MathUtils.clamp(camera.position.x, -340, 340);
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z, -340, 340);
     }
-    rightVec.crossVectors(forwardVec, camera.up).normalize();
 
-    moveVec.set(0, 0, 0);
-    moveVec.addScaledVector(forwardVec, joyVecY);
-    moveVec.addScaledVector(rightVec, joyVecX);
-    if (moveVec.lengthSq() > 1) moveVec.normalize();
-
-    const speed = 4.6;
-    camera.position.addScaledVector(moveVec, speed * dt);
-    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -340, 340);
-    camera.position.z = THREE.MathUtils.clamp(camera.position.z, -340, 340);
-    if (camera.position.y < EYE_HEIGHT) {
-      camera.position.y = EYE_HEIGHT;
+    if (flyUpHeld) {
+      onSetFly?.(true);
+      camera.position.y += 10.0 * dt;
     }
+    if (flyDownHeld) {
+      camera.position.y -= 10.0 * dt;
+      if (camera.position.y <= EYE_HEIGHT + 0.05) {
+        onSetFly?.(false);
+      }
+    }
+    camera.position.y = THREE.MathUtils.clamp(camera.position.y, EYE_HEIGHT, 160);
   }
 
   function dispose() {

@@ -234,6 +234,27 @@ kbd {
   pointer-events: auto;
 }
 
+.mobile-fly {
+  position: absolute;
+  right: 22px;
+  bottom: 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.mobile-fly .mob-btn {
+  width: 48px;
+  height: 48px;
+  font-size: 1.1rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
 .mob-btn {
   padding: 7px 12px;
   border-radius: 10px;

@@ -541,10 +541,120 @@ export function createEnvironmentProps() {
     return car;
   };
 
+  // --- 6. White 2010 Mitsubishi ASX outside "Полісся-Продукт" (plays proximity rap beat) ---
+  function createMitsubishiASX() {
+    const suv = new THREE.Group();
+    const pearlWhite = new THREE.MeshStandardMaterial({
+      color: 0xf4f6fa,
+      roughness: 0.28,
+      metalness: 0.22,
+    });
+    const blackTrim = new THREE.MeshStandardMaterial({ color: 0x181a20, roughness: 0.85 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dee8, roughness: 0.25, metalness: 0.8 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x141b28, roughness: 0.15, metalness: 0.55 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.92 });
+    const alloyMat = new THREE.MeshStandardMaterial({ color: 0xbac2cf, roughness: 0.35, metalness: 0.7 });
+
+    // Lower black SUV skirt / rocker cladding
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.24, 4.25), blackTrim);
+    skirt.position.y = 0.36;
+    suv.add(skirt);
+
+    // Sculpted pearl-white lower body & hood
+    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.54, 4.28), pearlWhite);
+    lowerBody.position.y = 0.72;
+    lowerBody.castShadow = true;
+    suv.add(lowerBody);
+
+    // White upper SUV cabin + black tinted greenhouse
+    const upperCabin = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.54, 2.45), pearlWhite);
+    upperCabin.position.set(0, 1.24, -0.25);
+    upperCabin.castShadow = true;
+    suv.add(upperCabin);
+
+    const glassBand = new THREE.Mesh(new THREE.BoxGeometry(1.59, 0.4, 2.28), glassMat);
+    glassBand.position.set(0, 1.22, -0.24);
+    suv.add(glassBand);
+
+    // Sloped front windshield
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.56, 0.08), glassMat);
+    windshield.position.set(0, 1.2, 0.96);
+    windshield.rotation.x = -0.68;
+    suv.add(windshield);
+
+    // Black roof rails
+    for (const rx of [-0.66, 0.66]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.15), blackTrim);
+      rail.position.set(rx, 1.54, -0.25);
+      suv.add(rail);
+    }
+
+    // Signature 2010 Mitsubishi ASX "Jet Fighter" trapezoidal black front grille + chrome rim
+    const grilleRim = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.52, 0.06), chromeMat);
+    grilleRim.position.set(0, 0.62, 2.14);
+    const grilleCore = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.44, 0.08), blackTrim);
+    grilleCore.position.set(0, 0.62, 2.15);
+    const badge = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.08, 0),
+      new THREE.MeshBasicMaterial({ color: 0xe61c24 })
+    );
+    badge.position.set(0, 0.74, 2.2);
+    suv.add(grilleRim, grilleCore, badge);
+
+    // Sharp angled white/cyan headlights & red wrap-around taillights
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xeaf8ff });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2842 });
+    for (const sx of [-0.66, 0.66]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), headMat);
+      hl.position.set(sx, 0.78, 2.14);
+      hl.rotation.y = sx > 0 ? -0.18 : 0.18;
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.08), tailMat);
+      tl.position.set(sx, 0.82, -2.14);
+      suv.add(hl, tl);
+    }
+
+    // 4 SUV wheels + metallic alloy hubs
+    const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.24, 14);
+    const hubGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.25, 10);
+    for (const wx of [-0.84, 0.84]) {
+      for (const wz of [-1.32, 1.32]) {
+        const wheel = new THREE.Mesh(wheelGeo, tireMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(wx, 0.35, wz);
+        const hub = new THREE.Mesh(hubGeo, alloyMat);
+        hub.rotation.z = Math.PI / 2;
+        hub.position.set(wx, 0.35, wz);
+        suv.add(wheel, hub);
+      }
+    }
+
+    // Pulsing cyan/violet underglow sprite synced to rap beat
+    const beatHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowWhite,
+        color: 0x3ef2ff,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      })
+    );
+    beatHalo.position.set(0, 0.35, 0);
+    beatHalo.scale.set(6.5, 4.0, 1);
+    suv.add(beatHalo);
+
+    return { suv, beatHalo };
+  }
+
+  const asxPos = new THREE.Vector3(10.5, 0, 50.5);
+  const { suv: asxCar, beatHalo: asxHalo } = createMitsubishiASX();
+  asxCar.position.copy(asxPos);
+  asxCar.rotation.y = -2.02; // parked cleanly parallel to Полісся-Продукт west entrance
+  group.add(asxCar);
+
   const cars = [
     { x: 40.5, z: 22.8, yaw: 1.11, color: 0x244280 },
     { x: 46.5, z: 25.8, yaw: 1.11, color: 0x1e2228 },
-    { x: 25.5, z: 21.8, yaw: 1.11, color: 0x6b7485 },
   ];
   for (const c of cars) {
     if (isPointInAnyBuilding(c.x, c.z, 1.2)) continue;
@@ -552,6 +662,11 @@ export function createEnvironmentProps() {
     car.position.set(c.x, 0, c.z);
     car.rotation.y = c.yaw;
     group.add(car);
+  }
+
+  let beatPulse = 0;
+  function setBeatPulse(val) {
+    beatPulse = val;
   }
 
   function update(elapsedTime, tripIntensity = 1.0) {
@@ -573,9 +688,15 @@ export function createEnvironmentProps() {
       h.material.opacity = isNeon ? 0.4 + 0.42 * tripIntensity : 0.75;
     }
 
+    // Subtle bass suspension bounce & underglow pulse on the white Mitsubishi ASX
+    asxCar.position.y = beatPulse * 0.035;
+    asxHalo.material.opacity = 0.32 + beatPulse * 0.65;
+    const s = 6.2 + beatPulse * 2.6;
+    asxHalo.scale.set(s, s * 0.65, 1);
+
     pLight1.intensity = 14 + 18 * tripIntensity;
     pLight2.intensity = 14 + 16 * tripIntensity;
   }
 
-  return { group, update };
+  return { group, update, asxPosition: asxPos, setBeatPulse };
 }

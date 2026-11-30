@@ -11,8 +11,7 @@ import {
   createSilicateBrickTexture,
   createWindowTexture,
   createBalconyCladdingTexture,
-  createShopStripTexture,
-  createCafeValeriyaSignTexture,
+  createPolissyaProduktTexture,
   createStairwellWindowTexture,
   createGlowSpriteTexture,
 } from '../textures.js';
@@ -196,7 +195,6 @@ export function createPolygonPanelkas(buildings) {
     const outer = b.outer;
     const isVoronoho5 = b.id === 292488229;
     const isMazepy4 = b.id === 205878982;
-    const isMazepy5_1 = b.id === 337257274;
 
     // 1. Extruded Plinth, 9-Floor Body, Attic Frieze, and Roof Cap
     const plinthMesh = new THREE.Mesh(extrudePolygon(outer, plinthH), plinthMat);
@@ -262,32 +260,89 @@ export function createPolygonPanelkas(buildings) {
       const midX = (edge.p0[0] + edge.p1[0]) * 0.5;
       const midZ = (edge.p0[1] + edge.p1[1]) * 0.5;
 
-      // Commercial shop strip on Voronoho 5 north/NW edge facing kiosks
-      const isShopEdge = isVoronoho5 && midZ < 55 && edge.nz < -0.35 && edge.len > 12;
-      if (isShopEdge) {
+      // Detailed "Полісся-Продукт" supermarket annex on Юрія Вороного 5 (edges 7 & 8)
+      const isPolissyaEdge = isVoronoho5 && (edge.index === 7 || edge.index === 8);
+      if (isPolissyaEdge) {
+        const annexDepth = 3.5;
+        const annexW = edge.len * 0.94;
         const shopBox = new THREE.Mesh(
-          new THREE.BoxGeometry(edge.len * 0.92, 3.6, 3.4),
-          new THREE.MeshStandardMaterial({ color: 0x3b404e, roughness: 0.8 })
+          new THREE.BoxGeometry(annexW, 3.7, annexDepth),
+          new THREE.MeshStandardMaterial({ color: 0x26323a, roughness: 0.78 })
         );
-        shopBox.position.set(midX + edge.nx * 1.7, 1.8, midZ + edge.nz * 1.7);
+        shopBox.position.set(midX + edge.nx * (annexDepth * 0.5), 1.85, midZ + edge.nz * (annexDepth * 0.5));
         shopBox.rotation.y = edge.yaw;
         shopBox.castShadow = true;
         group.add(shopBox);
 
-        const stripTex = createShopStripTexture();
-        const stripSign = new THREE.Mesh(
-          new THREE.PlaneGeometry(edge.len * 0.9, 3.3),
+        // Bright green awning overhang
+        const awning = new THREE.Mesh(
+          new THREE.BoxGeometry(annexW + 0.4, 0.24, 1.3),
           new THREE.MeshStandardMaterial({
-            map: stripTex,
-            emissive: new THREE.Color(0xffffff),
-            emissiveMap: stripTex,
-            emissiveIntensity: 0.85,
-            roughness: 0.55,
+            color: 0x0f8a3c,
+            emissive: 0x0a5a26,
+            emissiveIntensity: 0.45,
+            roughness: 0.5,
           })
         );
-        stripSign.position.set(midX + edge.nx * 3.42, 1.8, midZ + edge.nz * 3.42);
+        awning.position.set(
+          midX + edge.nx * (annexDepth + 0.55),
+          3.55,
+          midZ + edge.nz * (annexDepth + 0.55)
+        );
+        awning.rotation.y = edge.yaw;
+        group.add(awning);
+
+        const polissyaTex = createPolissyaProduktTexture();
+        const stripSign = new THREE.Mesh(
+          new THREE.PlaneGeometry(annexW * 0.96, 3.35),
+          new THREE.MeshStandardMaterial({
+            map: polissyaTex,
+            emissive: new THREE.Color(0xffffff),
+            emissiveMap: polissyaTex,
+            emissiveIntensity: 0.92,
+            roughness: 0.45,
+          })
+        );
+        stripSign.position.set(
+          midX + edge.nx * (annexDepth + 0.04),
+          1.72,
+          midZ + edge.nz * (annexDepth + 0.04)
+        );
         stripSign.rotation.y = edge.yaw;
         group.add(stripSign);
+
+        // Entrance steps & bright warm/green glow sprite on main west facade (e8)
+        if (edge.index === 8) {
+          const steps = new THREE.Mesh(
+            new THREE.BoxGeometry(5.6, 0.28, 1.4),
+            concreteTrimMat
+          );
+          steps.position.set(
+            midX + edge.nx * (annexDepth + 0.7),
+            0.14,
+            midZ + edge.nz * (annexDepth + 0.7)
+          );
+          steps.rotation.y = edge.yaw;
+          group.add(steps);
+
+          const halo = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: glowWhite,
+              color: 0x62ff9e,
+              blending: THREE.AdditiveBlending,
+              transparent: true,
+              opacity: 0.65,
+              depthWrite: false,
+            })
+          );
+          halo.position.set(
+            midX + edge.nx * (annexDepth + 1.2),
+            3.1,
+            midZ + edge.nz * (annexDepth + 1.2)
+          );
+          halo.scale.set(9.0, 9.0, 1);
+          group.add(halo);
+        }
       }
 
       // White 1-story annex on brick piers on Mazepy 4 north gable end facing Tykhyi Ln
@@ -318,54 +373,12 @@ export function createPolygonPanelkas(buildings) {
         group.add(flagGroup);
       }
 
-      // Real "Кафе Валерія" storefront on Івана Мазепи 5/1 facing Івана Мазепи St (edge 11)
-      const isCafeEdge = isMazepy5_1 && edge.index === 11;
-      if (isCafeEdge) {
-        const cafeTex = createCafeValeriyaSignTexture();
-        const cafeBox = new THREE.Mesh(
-          new THREE.BoxGeometry(10.2, 3.3, 2.2),
-          new THREE.MeshStandardMaterial({ color: 0x382824, roughness: 0.85 })
-        );
-        cafeBox.position.set(midX + edge.nx * 1.1, 1.65, midZ + edge.nz * 1.1);
-        cafeBox.rotation.y = edge.yaw;
-        cafeBox.castShadow = true;
-        group.add(cafeBox);
-
-        const cafeSign = new THREE.Mesh(
-          new THREE.PlaneGeometry(9.8, 3.0),
-          new THREE.MeshStandardMaterial({
-            map: cafeTex,
-            emissive: new THREE.Color(0xffb566),
-            emissiveMap: cafeTex,
-            emissiveIntensity: 0.9,
-            roughness: 0.45,
-          })
-        );
-        cafeSign.position.set(midX + edge.nx * 2.23, 1.65, midZ + edge.nz * 2.23);
-        cafeSign.rotation.y = edge.yaw;
-        group.add(cafeSign);
-
-        const cafeHalo = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: glowWhite,
-            color: 0xff8c2b,
-            blending: THREE.AdditiveBlending,
-            transparent: true,
-            opacity: 0.65,
-            depthWrite: false,
-          })
-        );
-        cafeHalo.position.set(midX + edge.nx * 2.6, 2.6, midZ + edge.nz * 2.6);
-        cafeHalo.scale.set(6.5, 6.5, 1);
-        group.add(cafeHalo);
-      }
-
       // Select exact inner courtyard edges for real entrances ("під'їзди")
       const porchDistsAlongEdge = [];
       const explicitSet = PORCH_EDGES[b.id];
       const isCandidatePorchEdge = explicitSet
         ? explicitSet.has(edge.index)
-        : !isShopEdge && !isCafeEdge && edge.len >= 15.5 && !(maxEdgeLen > 55 && edge.len > 55);
+        : !isPolissyaEdge && edge.len >= 15.5 && !(maxEdgeLen > 55 && edge.len > 55);
 
       if (isCandidatePorchEdge) {
         const porchCount = explicitSet ? 1 : Math.max(1, Math.round(edge.len / 20));
@@ -432,7 +445,7 @@ export function createPolygonPanelkas(buildings) {
 
         for (let f = 0; f < floors; f++) {
           const fy = plinthH + f * floorH;
-          if (f === 0 && (isShopEdge || isCafeEdge || porchDistsAlongEdge.length > 0)) continue;
+          if (f === 0 && (isPolissyaEdge || porchDistsAlongEdge.length > 0)) continue;
 
           if (isBalconyBay && f >= 1) {
             const variant = rand() < 0.65 ? colVariant : Math.floor(rand() * 4);

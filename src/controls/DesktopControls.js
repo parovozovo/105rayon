@@ -4,7 +4,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 export function createDesktopControls(
   camera,
   domElement,
-  { onLockChange, onToggleFly, onToggleTrip, onTeleport } = {}
+  { onLockChange, onToggleFly, onTeleport } = {}
 ) {
   camera.rotation.order = 'YXZ';
   const controls = new PointerLockControls(camera, domElement);
@@ -110,16 +110,7 @@ export function createDesktopControls(
         break;
       case 'KeyF':
         if (!e.repeat) {
-          flyMode = !flyMode;
-          if (!flyMode && camera.position.y < EYE_HEIGHT) {
-            camera.position.y = EYE_HEIGHT;
-          }
-          onToggleFly?.(flyMode);
-        }
-        break;
-      case 'KeyG':
-        if (!e.repeat) {
-          onToggleTrip?.();
+          setFlyMode(!flyMode);
         }
         break;
       case 'Digit1':
@@ -176,28 +167,46 @@ export function createDesktopControls(
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
 
+  function activateFallback() {
+    fallbackActive = true;
+    isDragging = false;
+    onLockChange?.(true);
+  }
+
+  function deactivate() {
+    fallbackActive = false;
+    isDragging = false;
+    if (controls.isLocked) {
+      controls.unlock();
+    }
+  }
+
   function lock() {
     isDragging = false;
     try {
       const maybePromise = controls.lock();
       if (maybePromise && typeof maybePromise.catch === 'function') {
         maybePromise.catch(() => {
-          fallbackActive = true;
-          isDragging = false;
-          onLockChange?.(true);
+          activateFallback();
         });
       }
     } catch {
-      fallbackActive = true;
-      isDragging = false;
-      onLockChange?.(true);
+      activateFallback();
     }
+  }
+
+  function setFlyMode(enabled) {
+    flyMode = Boolean(enabled);
+    if (!flyMode && camera.position.y < EYE_HEIGHT) {
+      camera.position.y = EYE_HEIGHT;
+    }
+    onToggleFly?.(flyMode);
   }
 
   function update(dt) {
     if (!isActive()) return;
 
-    const baseSpeed = flyMode ? 14.0 : 4.5;
+    const baseSpeed = flyMode ? 14.0 : 4.6;
     const speed = keys.sprint ? baseSpeed * 2.2 : baseSpeed;
 
     camera.getWorldDirection(forwardVec);
@@ -226,11 +235,12 @@ export function createDesktopControls(
       camera.position.add(moveVec);
     }
 
-    // Clamp world bounds and ground height
     camera.position.x = THREE.MathUtils.clamp(camera.position.x, -340, 340);
     camera.position.z = THREE.MathUtils.clamp(camera.position.z, -340, 340);
     if (flyMode) {
       camera.position.y = THREE.MathUtils.clamp(camera.position.y, EYE_HEIGHT, 160);
+    } else if (camera.position.y > EYE_HEIGHT + 0.05) {
+      camera.position.y = EYE_HEIGHT;
     } else {
       camera.position.y = EYE_HEIGHT;
     }
@@ -246,20 +256,15 @@ export function createDesktopControls(
     controls.dispose();
   }
 
-  function setFlyMode(enabled) {
-    flyMode = Boolean(enabled);
-    if (!flyMode && camera.position.y < EYE_HEIGHT) {
-      camera.position.y = EYE_HEIGHT;
-    }
-    onToggleFly?.(flyMode);
-  }
-
   return {
     controls,
     lock,
+    activateFallback,
+    deactivate,
     update,
     dispose,
     setFlyMode,
     isFlyMode: () => flyMode,
+    isActive,
   };
 }
