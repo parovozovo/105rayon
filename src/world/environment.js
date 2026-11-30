@@ -261,107 +261,319 @@ export function createEnvironmentProps() {
     group.add(sTrunks, sConeInst);
   }
 
-  // --- 2. Psychedelic Bioluminescent Mushrooms ("Гриби") ---
-  const mushroomCapColors = [
-    { hex: 0xff36d2, em: 0xff2ec9 }, // electric magenta
-    { hex: 0x2cf5ff, em: 0x26efff }, // acid cyan
-    { hex: 0x9b5cff, em: 0x8a48ff }, // neon violet
-    { hex: 0xffa63b, em: 0xff8c24 }, // glowing coral-amber
-  ];
-
-  const capMats = mushroomCapColors.map(
-    (c) =>
-      new THREE.MeshStandardMaterial({
-        color: c.hex,
-        emissive: c.em,
-        emissiveIntensity: 1.25,
-        roughness: 0.35,
-      })
-  );
-  const stalkMat = new THREE.MeshStandardMaterial({
-    color: 0xe6e0f8,
-    emissive: 0x625096,
-    emissiveIntensity: 0.45,
-    roughness: 0.6,
-  });
-
-  const mushroomCandidates = [
-    // Surreal hero mushrooms right on the 16-story tower lawn & intersection verges!
-    { x: -14.5, z: 6.2, hero: true },
-    { x: -17.5, z: -4.2, hero: true },
-    { x: -12.0, z: 11.5, hero: true },
-    { x: 12.8, z: -13.2, hero: true },
-    { x: 13.8, z: 15.2, hero: true },
-    { x: 20.5, z: -4.8, hero: true },
-    { x: 35.0, z: 3.5, hero: true },
-    { x: -34.0, z: -26.0, hero: true },
-    { x: 18.0, z: -88.0, hero: true },
-    { x: 96.0, z: 122.0, hero: true },
-  ];
-
-  // Add ~40 smaller glowing mushroom clusters around trees & courtyards
-  for (const [tx, tz] of allPlacedTrees.slice(0, 42)) {
-    const ang = rand() * Math.PI * 2;
-    mushroomCandidates.push({
-      x: tx + Math.cos(ang) * 1.8,
-      z: tz + Math.sin(ang) * 1.8,
-      hero: false,
-    });
+  // --- 2. Zhytomyr Trolleybus + Moving Night Cars on Real OSM Roads ---
+  function buildPathSampler(pts) {
+    const segs = [];
+    let totalLen = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const dx = pts[i + 1][0] - pts[i][0];
+      const dz = pts[i + 1][1] - pts[i][1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.1) continue;
+      segs.push({ x0: pts[i][0], z0: pts[i][1], x1: pts[i + 1][0], z1: pts[i + 1][1], len, start: totalLen });
+      totalLen += len;
+    }
+    return {
+      totalLen,
+      sample(dist, laneOffset = 2.0) {
+        const d = ((dist % totalLen) + totalLen) % totalLen;
+        for (const s of segs) {
+          if (d <= s.start + s.len) {
+            const t = (d - s.start) / s.len;
+            const dx = s.x1 - s.x0;
+            const dz = s.z1 - s.z0;
+            const nx = -dz / s.len;
+            const nz = dx / s.len;
+            return {
+              x: s.x0 + dx * t + nx * laneOffset,
+              z: s.z0 + dz * t + nz * laneOffset,
+              yaw: Math.atan2(dx, dz),
+            };
+          }
+        }
+        return { x: 0, z: 0, yaw: 0 };
+      },
+    };
   }
 
-  const capGeo = new THREE.SphereGeometry(0.45, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
-  const stalkGeo = new THREE.CylinderGeometry(0.08, 0.14, 0.85, 7);
-  const mushroomHalos = [];
+  const rNorth = osmData.roads.find((r) => r.id === 809029578)?.points || [];
+  const rSouth = osmData.roads.find((r) => r.id === 86289551)?.points || [];
+  const rMazepy = osmData.roads.find((r) => r.id === 272094222)?.points || [];
+  const voronohoRoute = buildPathSampler([...rNorth, ...rSouth]);
+  const mazepyRoute = buildPathSampler(rMazepy);
 
-  for (const mc of mushroomCandidates) {
-    if (isPointNearAnyRoad(mc.x, mc.z, 1.3)) continue;
-    if (isPointInAnyBuilding(mc.x, mc.z, 1.4)) continue;
+  // Classic Blue-and-White Zhytomyr Trolleybus (ЗіУ-9 style)
+  function createTrolleybus() {
+    const bus = new THREE.Group();
+    const bluePaint = new THREE.MeshStandardMaterial({ color: 0x1860b8, roughness: 0.45 });
+    const whitePaint = new THREE.MeshStandardMaterial({ color: 0xeaf0f8, roughness: 0.42 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.85 });
+    const winGlow = new THREE.MeshBasicMaterial({ color: 0xffe49e });
+    const routeBoardMat = new THREE.MeshBasicMaterial({ color: 0x56f5ff });
 
-    const cluster = new THREE.Group();
-    cluster.position.set(mc.x, 0, mc.z);
-    const count = mc.hero ? 3 : 2 + Math.floor(rand() * 2);
-    const colorIdx = Math.floor(rand() * capMats.length);
-    const capMat = capMats[colorIdx];
-    const glowColor = mushroomCapColors[colorIdx].hex;
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(2.45, 1.3, 10.6), bluePaint);
+    lower.position.y = 1.05;
+    lower.castShadow = true;
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.35, 10.4), whitePaint);
+    upper.position.y = 2.35;
+    upper.castShadow = true;
+    bus.add(lower, upper);
 
-    for (let k = 0; k < count; k++) {
-      const subScale = mc.hero
-        ? (k === 0 ? 1.55 : 0.72 + rand() * 0.45)
-        : 0.45 + rand() * 0.42;
-      const ox = k === 0 ? 0 : (rand() - 0.5) * (mc.hero ? 1.4 : 0.7);
-      const oz = k === 0 ? 0 : (rand() - 0.5) * (mc.hero ? 1.4 : 0.7);
-
-      const mush = new THREE.Group();
-      mush.position.set(ox, 0, oz);
-      mush.rotation.z = (rand() - 0.5) * 0.16;
-      mush.scale.setScalar(subScale);
-
-      const stalk = new THREE.Mesh(stalkGeo, stalkMat);
-      stalk.position.y = 0.42;
-      const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.y = 0.78;
-      mush.add(stalk, cap);
-      cluster.add(mush);
+    // Warm lit passenger windows on both sides
+    for (const side of [-1, 1]) {
+      for (let wz = -4.0; wz <= 3.8; wz += 1.65) {
+        const w = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.95), winGlow);
+        w.position.set(side * 1.21, 2.28, wz);
+        w.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+        bus.add(w);
+      }
     }
 
-    const halo = new THREE.Sprite(
+    // Front windshield + route display + headlights + taillights
+    const wind = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 1.05), winGlow);
+    wind.position.set(0, 2.25, 5.22);
+    const routeSign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.28), routeBoardMat);
+    routeSign.position.set(0, 2.95, 5.22);
+    bus.add(wind, routeSign);
+
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2838 });
+    for (const sx of [-0.82, 0.82]) {
+      const h = new THREE.Mesh(new THREE.CircleGeometry(0.14, 10), headMat);
+      h.position.set(sx, 0.85, 5.32);
+      const t = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.22), tailMat);
+      t.position.set(sx, 0.95, -5.32);
+      t.rotation.y = Math.PI;
+      bus.add(h, t);
+    }
+
+    // Twin angled trolleybus roof poles ("роги")
+    for (const px of [-0.36, 0.36]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 4.2, 6), darkMat);
+      pole.position.set(px, 4.15, -1.5);
+      pole.rotation.x = -0.98;
+      bus.add(pole);
+    }
+
+    // 4 bus wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.28, 12);
+    for (const wx of [-1.18, 1.18]) {
+      for (const wz of [-3.2, 3.2]) {
+        const wh = new THREE.Mesh(wheelGeo, darkMat);
+        wh.rotation.z = Math.PI / 2;
+        wh.position.set(wx, 0.44, wz);
+        bus.add(wh);
+      }
+    }
+
+    const headGlow = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: glowWhite,
-        color: glowColor,
+        color: 0xfff0c4,
         blending: THREE.AdditiveBlending,
         transparent: true,
-        opacity: mc.hero ? 0.65 : 0.42,
+        opacity: 0.6,
         depthWrite: false,
       })
     );
-    halo.position.y = mc.hero ? 1.35 : 0.6;
-    const baseScale = mc.hero ? 4.2 : 2.1;
-    halo.scale.set(baseScale, baseScale, 1);
-    halo.userData = { baseScale, phase: rand() * Math.PI * 2, isHero: mc.hero };
-    mushroomHalos.push(halo);
-    cluster.add(halo);
+    headGlow.position.set(0, 0.85, 6.2);
+    headGlow.scale.set(6.5, 3.5, 1);
+    bus.add(headGlow);
 
-    group.add(cluster);
+    return bus;
+  }
+
+  const trolleybus = createTrolleybus();
+  group.add(trolleybus);
+
+  // --- 2B. Patrolling LED Night Drone ---
+  const drone = new THREE.Group();
+  const droneBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.75, 0.2, 0.75),
+    new THREE.MeshStandardMaterial({ color: 0x222632, roughness: 0.5 })
+  );
+  drone.add(droneBody);
+  const droneLedL = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 6, 6),
+    new THREE.MeshBasicMaterial({ color: 0x3ef2ff })
+  );
+  droneLedL.position.set(-0.48, 0, 0.48);
+  const droneLedR = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 6, 6),
+    new THREE.MeshBasicMaterial({ color: 0xff36c8 })
+  );
+  droneLedR.position.set(0.48, 0, -0.48);
+  const droneHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowWhite,
+      color: 0x4ef4ff,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+    })
+  );
+  droneHalo.scale.set(3.8, 3.8, 1);
+  drone.add(droneLedL, droneLedR, droneHalo);
+  group.add(drone);
+
+  // --- 2C. Bus Stop Shelter ("Зупинка") + Red-and-White Nova Poshta Locker ("Поштомат") ---
+  const busStop = new THREE.Group();
+  busStop.position.set(-13.2, 0, 46.5);
+  busStop.rotation.y = -1.12;
+  const metalFrameMat = new THREE.MeshStandardMaterial({ color: 0x353b48, roughness: 0.55 });
+  const stopGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x6ba8c8,
+    transparent: true,
+    opacity: 0.35,
+    roughness: 0.15,
+  });
+  const stopRoof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 1.65), metalFrameMat);
+  stopRoof.position.set(0, 2.55, 0);
+  const stopBack = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.35, 0.08), stopGlassMat);
+  stopBack.position.set(0, 1.25, -0.68);
+  const stopBench = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.1, 0.45),
+    new THREE.MeshStandardMaterial({ color: 0x704e34, roughness: 0.85 })
+  );
+  stopBench.position.set(-0.3, 0.48, -0.35);
+  const cityLight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 2.4, 1.2),
+    new THREE.MeshStandardMaterial({
+      color: 0xd8f7ff,
+      emissive: 0x45d8ff,
+      emissiveIntensity: 0.85,
+      roughness: 0.35,
+    })
+  );
+  cityLight.position.set(1.85, 1.25, 0);
+  const stopHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowWhite,
+      color: 0x58ebff,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false,
+    })
+  );
+  stopHalo.position.set(1.85, 1.4, 0.3);
+  stopHalo.scale.set(4.0, 4.0, 1);
+  busStop.add(stopRoof, stopBack, stopBench, cityLight, stopHalo);
+  group.add(busStop);
+
+  // Nova Poshta Parcel Locker outside Полісся-Продукт
+  const locker = new THREE.Group();
+  locker.position.set(15.2, 0, 42.5);
+  locker.rotation.y = -2.02;
+  const npRed = new THREE.MeshStandardMaterial({
+    color: 0xd8222a,
+    emissive: 0x620c10,
+    emissiveIntensity: 0.45,
+    roughness: 0.5,
+  });
+  const npWhite = new THREE.MeshStandardMaterial({ color: 0xeef1f5, roughness: 0.45 });
+  const lockerBody = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.15, 0.65), npWhite);
+  lockerBody.position.y = 1.075;
+  const lockerTop = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.28, 0.72), npRed);
+  lockerTop.position.y = 2.25;
+  const lockerScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.32, 0.42),
+    new THREE.MeshBasicMaterial({ color: 0x7ef5ff })
+  );
+  lockerScreen.position.set(0, 1.35, 0.33);
+  const npHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowWhite,
+      color: 0xff3b46,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    })
+  );
+  npHalo.position.set(0, 1.8, 0.55);
+  npHalo.scale.set(3.5, 3.5, 1);
+  locker.add(lockerBody, lockerTop, lockerScreen, npHalo);
+  group.add(locker);
+
+  // --- 2D. Festive Overhead String Lights ("Гірлянди") ---
+  function addStringLights(p1, p2, bulbColors = [0xffc44d, 0x4ef4ff, 0xff4ad8]) {
+    const pts = [];
+    const segs = 10;
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const p = new THREE.Vector3().lerpVectors(p1, p2, u);
+      p.y -= Math.sin(u * Math.PI) * 0.55;
+      pts.push(p);
+      if (i > 0 && i < segs) {
+        const col = bulbColors[i % bulbColors.length];
+        const bulb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.065, 6, 6),
+          new THREE.MeshBasicMaterial({ color: col })
+        );
+        bulb.position.copy(p);
+        group.add(bulb);
+      }
+    }
+    group.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: 0x202636 })
+      )
+    );
+  }
+  addStringLights(new THREE.Vector3(18.5, 3.7, 22.0), new THREE.Vector3(31.5, 3.7, 26.5));
+  addStringLights(new THREE.Vector3(19.0, 3.7, 25.0), new THREE.Vector3(25.5, 3.7, 32.5));
+  addStringLights(new THREE.Vector3(-73.0, 3.9, 126.5), new THREE.Vector3(-70.0, 3.9, 139.0), [
+    0xffa83b,
+    0xffd56b,
+  ]);
+
+  // --- 2E. Courtyard Workout Bars ("Турніки / Бруси") ---
+  const workout = new THREE.Group();
+  workout.position.set(88.0, 0, 124.0);
+  workout.rotation.y = -0.35;
+  const barMat = new THREE.MeshStandardMaterial({ color: 0x4580d8, roughness: 0.5 });
+  for (const bx of [-1.4, 0, 1.4]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.35, 6), barMat);
+    post.position.set(bx, 1.175, 0);
+    workout.add(post);
+  }
+  const highBar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.4, 6), barMat);
+  highBar.rotation.z = Math.PI / 2;
+  highBar.position.set(-0.7, 2.3, 0);
+  const lowBar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.4, 6), barMat);
+  lowBar.rotation.z = Math.PI / 2;
+  lowBar.position.set(0.7, 1.85, 0);
+  workout.add(highBar, lowBar);
+  group.add(workout);
+
+  // --- 2F. Glowing-Eyed Night Courtyard Cats ---
+  const catMat = new THREE.MeshStandardMaterial({ color: 0x0d0e14, roughness: 0.9 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xb8ff3c });
+  for (const [cx, cz, cyaw] of [
+    [16.2, 24.5, -0.8],
+    [52.5, -9.2, 2.6],
+    [-71.2, 136.0, 1.1],
+  ]) {
+    const cat = new THREE.Group();
+    cat.position.set(cx, 0, cz);
+    cat.rotation.y = cyaw;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.34), catMat);
+    body.position.y = 0.14;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), catMat);
+    head.position.set(0, 0.3, 0.15);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.28, 5), catMat);
+    tail.position.set(0, 0.24, -0.2);
+    tail.rotation.x = -0.6;
+    for (const ex of [-0.035, 0.035]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 6), eyeMat);
+      eye.position.set(ex, 0.32, 0.24);
+      cat.add(eye);
+    }
+    cat.add(body, head, tail);
+    group.add(cat);
   }
 
   // --- 3. 2 Real OSM Playgrounds ---
@@ -664,24 +876,45 @@ export function createEnvironmentProps() {
     group.add(car);
   }
 
+  // Two animated night cars cruising along Ivana Mazepy St and Yuriia Voronoho St
+  const movingCar1 = createCar(0x9a2e46);
+  const movingCar2 = createCar(0x28627a);
+  group.add(movingCar1, movingCar2);
+
   let beatPulse = 0;
   function setBeatPulse(val) {
     beatPulse = val;
   }
 
   function update(elapsedTime, tripIntensity = 1.0) {
-    // Breathe cap emission
-    const capPulse = 0.85 + 0.4 * Math.sin(elapsedTime * 1.9) * tripIntensity;
-    for (let i = 0; i < capMats.length; i++) {
-      capMats[i].emissiveIntensity = (0.7 + 0.75 * tripIntensity) * capPulse;
+    // Animate Zhytomyr Trolleybus along Юрий Вороного St (southbound)
+    if (voronohoRoute.totalLen > 10) {
+      const busPose = voronohoRoute.sample(elapsedTime * 7.2 + 80, 2.1);
+      trolleybus.position.set(busPose.x, 0, busPose.z);
+      trolleybus.rotation.y = busPose.yaw;
+
+      // Opposite-lane northbound night car on Юрія Вороного St
+      const revDist = voronohoRoute.totalLen - ((elapsedTime * 11.5 + 140) % voronohoRoute.totalLen);
+      const c2Pose = voronohoRoute.sample(revDist, -2.1);
+      movingCar2.position.set(c2Pose.x, 0, c2Pose.z);
+      movingCar2.rotation.y = c2Pose.yaw + Math.PI;
     }
 
-    for (const halo of mushroomHalos) {
-      const { baseScale, phase, isHero } = halo.userData;
-      const b = 1.0 + 0.14 * Math.sin(elapsedTime * 2.1 + phase) * tripIntensity;
-      halo.scale.set(baseScale * b, baseScale * b, 1);
-      halo.material.opacity = (isHero ? 0.38 : 0.24) + (isHero ? 0.35 : 0.24) * tripIntensity;
+    // Animate night car along Івана Мазепи St
+    if (mazepyRoute.totalLen > 10) {
+      const c1Pose = mazepyRoute.sample(elapsedTime * 10.5, 1.8);
+      movingCar1.position.set(c1Pose.x, 0, c1Pose.z);
+      movingCar1.rotation.y = c1Pose.yaw;
     }
+
+    // Animate patrolling LED drone in smooth figure-8 orbit above the intersection
+    drone.position.set(
+      -12 + Math.sin(elapsedTime * 0.45) * 32,
+      24 + Math.sin(elapsedTime * 0.9) * 2.5,
+      -4 + Math.sin(elapsedTime * 0.9) * 18
+    );
+    drone.rotation.y = -elapsedTime * 0.6;
+    droneHalo.material.opacity = 0.4 + 0.5 * (0.5 + 0.5 * Math.sin(elapsedTime * 6.0));
 
     for (const h of lampHalos) {
       const isNeon = h.userData.palIdx !== 0;

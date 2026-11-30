@@ -235,6 +235,23 @@ export function createPsychedelicAtmosphere() {
   const spores = new THREE.Points(sporeGeo, sporeMat);
   group.add(spores);
 
+  // --- 4. Animated Shooting Stars Across Upper Sky ---
+  const meteors = [];
+  for (let i = 0; i < 2; i++) {
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(14, 4, 0),
+    ]);
+    const mat = new THREE.LineBasicMaterial({
+      color: i === 0 ? 0x70f8ff : 0xff70e8,
+      transparent: true,
+      opacity: 0,
+    });
+    const line = new THREE.Line(lineGeo, mat);
+    group.add(line);
+    meteors.push({ line, mat, offset: i * 4.7 });
+  }
+
   function update(elapsedTime, tripIntensity = 1.0) {
     skyUniforms.uTime.value = elapsedTime;
     skyUniforms.uTrip.value = tripIntensity;
@@ -242,6 +259,26 @@ export function createPsychedelicAtmosphere() {
     sporeUniforms.uTrip.value = tripIntensity;
     haloViolet.material.opacity = 0.4 + 0.3 * tripIntensity;
     haloCyan.material.opacity = 0.2 + 0.22 * tripIntensity;
+
+    for (let i = 0; i < meteors.length; i++) {
+      const m = meteors[i];
+      const cycle = (elapsedTime + m.offset) % 9.0;
+      if (cycle < 1.15) {
+        const p = cycle / 1.15;
+        const startX = i === 0 ? -180 : 120;
+        const startZ = i === 0 ? -160 : -180;
+        const dir = i === 0 ? 1 : -1;
+        m.line.position.set(
+          startX + dir * p * 210,
+          145 - p * 48,
+          startZ + p * 75
+        );
+        m.line.rotation.y = i === 0 ? -0.35 : 2.75;
+        m.mat.opacity = Math.sin(p * Math.PI) * 0.95;
+      } else {
+        m.mat.opacity = 0;
+      }
+    }
   }
 
   return { group, update };
