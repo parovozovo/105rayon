@@ -302,66 +302,84 @@ export function createEnvironmentProps() {
   const voronohoRoute = buildPathSampler([...rNorth, ...rSouth]);
   const mazepyRoute = buildPathSampler(rMazepy);
 
-  // Classic Blue-and-White Zhytomyr Trolleybus (ЗіУ-9 style)
-  function createTrolleybus() {
+  // Iconic Yellow Zhytomyr "Рута" Marshrutka (boxy minibus with GAZelle nose & route board)
+  function createMarshrutkaRuta(routeLabel = '19') {
     const bus = new THREE.Group();
-    const bluePaint = new THREE.MeshStandardMaterial({ color: 0x1860b8, roughness: 0.45 });
-    const whitePaint = new THREE.MeshStandardMaterial({ color: 0xeaf0f8, roughness: 0.42 });
+    const yellowBody = new THREE.MeshStandardMaterial({ color: 0xe6b422, roughness: 0.45 });
+    const whiteRoof = new THREE.MeshStandardMaterial({ color: 0xecf0f5, roughness: 0.48 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.85 });
     const winGlow = new THREE.MeshBasicMaterial({ color: 0xffe49e });
-    const routeBoardMat = new THREE.MeshBasicMaterial({ color: 0x56f5ff });
 
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(2.45, 1.3, 10.6), bluePaint);
-    lower.position.y = 1.05;
-    lower.castShadow = true;
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.35, 10.4), whitePaint);
-    upper.position.y = 2.35;
-    upper.castShadow = true;
-    bus.add(lower, upper);
+    // Route sign canvas texture
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 48;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 128, 48);
+    ctx.strokeStyle = '#144aa8';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 124, 44);
+    ctx.fillStyle = '#111827';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`№ ${routeLabel}`, 64, 25);
+    const routeTex = new THREE.CanvasTexture(c);
+    routeTex.colorSpace = THREE.SRGBColorSpace;
+    const routeMat = new THREE.MeshBasicMaterial({ map: routeTex });
+
+    // GAZelle front hood / nose + bumper
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.92, 1.05), yellowBody);
+    nose.position.set(0, 0.78, 2.72);
+    nose.castShadow = true;
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.36, 0.08), darkMat);
+    grille.position.set(0, 0.7, 3.26);
+    bus.add(nose, grille);
+
+    // Main yellow passenger cabin + white raised roof
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.16, 1.85, 5.15), yellowBody);
+    cabin.position.set(0, 1.38, -0.35);
+    cabin.castShadow = true;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.24, 5.0), whiteRoof);
+    roof.position.set(0, 2.42, -0.35);
+    bus.add(cabin, roof);
 
     // Warm lit passenger windows on both sides
     for (const side of [-1, 1]) {
-      for (let wz = -4.0; wz <= 3.8; wz += 1.65) {
-        const w = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.95), winGlow);
-        w.position.set(side * 1.21, 2.28, wz);
+      for (let wz = -2.2; wz <= 1.5; wz += 1.2) {
+        const w = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.78), winGlow);
+        w.position.set(side * 1.09, 1.72, wz);
         w.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
         bus.add(w);
       }
     }
 
-    // Front windshield + route display + headlights + taillights
-    const wind = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 1.05), winGlow);
-    wind.position.set(0, 2.25, 5.22);
-    const routeSign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.28), routeBoardMat);
-    routeSign.position.set(0, 2.95, 5.22);
+    // Front windshield + illuminated route sign + headlights + taillights
+    const wind = new THREE.Mesh(new THREE.PlaneGeometry(1.88, 0.85), winGlow);
+    wind.position.set(0, 1.76, 2.24);
+    const routeSign = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.28), routeMat);
+    routeSign.position.set(0, 2.34, 2.24);
     bus.add(wind, routeSign);
 
     const headMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
     const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2838 });
-    for (const sx of [-0.82, 0.82]) {
-      const h = new THREE.Mesh(new THREE.CircleGeometry(0.14, 10), headMat);
-      h.position.set(sx, 0.85, 5.32);
-      const t = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.22), tailMat);
-      t.position.set(sx, 0.95, -5.32);
+    for (const sx of [-0.74, 0.74]) {
+      const h = new THREE.Mesh(new THREE.CircleGeometry(0.12, 10), headMat);
+      h.position.set(sx, 0.78, 3.26);
+      const t = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.2), tailMat);
+      t.position.set(sx, 0.86, -2.94);
       t.rotation.y = Math.PI;
       bus.add(h, t);
     }
 
-    // Twin angled trolleybus roof poles ("роги")
-    for (const px of [-0.36, 0.36]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 4.2, 6), darkMat);
-      pole.position.set(px, 4.15, -1.5);
-      pole.rotation.x = -0.98;
-      bus.add(pole);
-    }
-
-    // 4 bus wheels
-    const wheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.28, 12);
-    for (const wx of [-1.18, 1.18]) {
-      for (const wz of [-3.2, 3.2]) {
+    // 4 wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 12);
+    for (const wx of [-0.98, 0.98]) {
+      for (const wz of [-1.85, 2.15]) {
         const wh = new THREE.Mesh(wheelGeo, darkMat);
         wh.rotation.z = Math.PI / 2;
-        wh.position.set(wx, 0.44, wz);
+        wh.position.set(wx, 0.36, wz);
         bus.add(wh);
       }
     }
@@ -372,95 +390,175 @@ export function createEnvironmentProps() {
         color: 0xfff0c4,
         blending: THREE.AdditiveBlending,
         transparent: true,
-        opacity: 0.6,
+        opacity: 0.55,
         depthWrite: false,
       })
     );
-    headGlow.position.set(0, 0.85, 6.2);
-    headGlow.scale.set(6.5, 3.5, 1);
+    headGlow.position.set(0, 0.78, 4.1);
+    headGlow.scale.set(5.5, 3.0, 1);
     bus.add(headGlow);
 
     return bus;
   }
 
-  const trolleybus = createTrolleybus();
-  group.add(trolleybus);
+  const ruta19 = createMarshrutkaRuta('19');
+  const ruta25 = createMarshrutkaRuta('25');
+  group.add(ruta19, ruta25);
 
-  // --- 2B. Patrolling LED Night Drone ---
-  const drone = new THREE.Group();
-  const droneBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.75, 0.2, 0.75),
-    new THREE.MeshStandardMaterial({ color: 0x222632, roughness: 0.5 })
+  // --- 2B. High-Flying UFO with Periodic Tractor-Beam Spotlight (well above 52m tower) ---
+  const ufo = new THREE.Group();
+  const ufoMetal = new THREE.MeshStandardMaterial({
+    color: 0x7c8aa6,
+    roughness: 0.22,
+    metalness: 0.85,
+  });
+  const ufoDomeMat = new THREE.MeshStandardMaterial({
+    color: 0x62f8ff,
+    emissive: 0x26d8ff,
+    emissiveIntensity: 1.1,
+    roughness: 0.15,
+  });
+  const saucer = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.8, 1.15, 20), ufoMetal);
+  const saucerBottom = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 2.0, 0.7, 20), ufoMetal);
+  saucerBottom.position.y = -0.9;
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(2.1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    ufoDomeMat
   );
-  drone.add(droneBody);
-  const droneLedL = new THREE.Mesh(
-    new THREE.SphereGeometry(0.08, 6, 6),
-    new THREE.MeshBasicMaterial({ color: 0x3ef2ff })
-  );
-  droneLedL.position.set(-0.48, 0, 0.48);
-  const droneLedR = new THREE.Mesh(
-    new THREE.SphereGeometry(0.08, 6, 6),
-    new THREE.MeshBasicMaterial({ color: 0xff36c8 })
-  );
-  droneLedR.position.set(0.48, 0, -0.48);
-  const droneHalo = new THREE.Sprite(
+  dome.position.y = 0.5;
+  ufo.add(saucer, saucerBottom, dome);
+
+  const rimColors = [0x3ef2ff, 0xff46d4, 0x9eff48];
+  const ufoRimLights = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const led = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 6, 6),
+      new THREE.MeshBasicMaterial({ color: rimColors[i % rimColors.length] })
+    );
+    led.position.set(Math.cos(a) * 4.3, -0.3, Math.sin(a) * 4.3);
+    ufo.add(led);
+    ufoRimLights.push(led);
+  }
+
+  const ufoHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: glowWhite,
       color: 0x4ef4ff,
       blending: THREE.AdditiveBlending,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.72,
       depthWrite: false,
     })
   );
-  droneHalo.scale.set(3.8, 3.8, 1);
-  drone.add(droneLedL, droneLedR, droneHalo);
-  group.add(drone);
+  ufoHalo.scale.set(22, 14, 1);
+  ufo.add(ufoHalo);
 
-  // --- 2C. Bus Stop Shelter ("Зупинка") + Red-and-White Nova Poshta Locker ("Поштомат") ---
-  const busStop = new THREE.Group();
-  busStop.position.set(-13.2, 0, 46.5);
-  busStop.rotation.y = -1.12;
-  const metalFrameMat = new THREE.MeshStandardMaterial({ color: 0x353b48, roughness: 0.55 });
-  const stopGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x6ba8c8,
+  // Periodic Tractor-Beam Spotlight Cone beaming down toward the streets
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0x56f7ff,
     transparent: true,
-    opacity: 0.35,
-    roughness: 0.15,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
   });
-  const stopRoof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 1.65), metalFrameMat);
-  stopRoof.position.set(0, 2.55, 0);
-  const stopBack = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.35, 0.08), stopGlassMat);
-  stopBack.position.set(0, 1.25, -0.68);
-  const stopBench = new THREE.Mesh(
-    new THREE.BoxGeometry(2.6, 0.1, 0.45),
-    new THREE.MeshStandardMaterial({ color: 0x704e34, roughness: 0.85 })
-  );
-  stopBench.position.set(-0.3, 0.48, -0.35);
-  const cityLight = new THREE.Mesh(
-    new THREE.BoxGeometry(0.18, 2.4, 1.2),
-    new THREE.MeshStandardMaterial({
-      color: 0xd8f7ff,
-      emissive: 0x45d8ff,
-      emissiveIntensity: 0.85,
-      roughness: 0.35,
-    })
-  );
-  cityLight.position.set(1.85, 1.25, 0);
-  const stopHalo = new THREE.Sprite(
+  const ufoBeam = new THREE.Mesh(new THREE.ConeGeometry(11.5, 64, 18, 1, true), beamMat);
+  ufoBeam.position.y = -33;
+  ufo.add(ufoBeam);
+  group.add(ufo);
+
+  // --- 2B2. Launching Korolyov R-7 Rocket on the Distant Northern Horizon ---
+  const r7Group = new THREE.Group();
+  const r7White = new THREE.MeshStandardMaterial({ color: 0xe6ebf2, roughness: 0.55 });
+  const r7Grey = new THREE.MeshStandardMaterial({ color: 0x4e5666, roughness: 0.65 });
+  const r7Core = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.35, 22, 12), r7White);
+  r7Core.position.y = 14;
+  const r7Fairing = new THREE.Mesh(new THREE.ConeGeometry(1.15, 5.2, 12), r7White);
+  r7Fairing.position.y = 27.6;
+  const r7Band = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 1.8, 12), r7Grey);
+  r7Band.position.y = 23.5;
+  r7Group.add(r7Core, r7Fairing, r7Band);
+
+  // 4 Signature R-7 Strap-On Conical Side Boosters
+  for (let b = 0; b < 4; b++) {
+    const a = (b / 4) * Math.PI * 2;
+    const booster = new THREE.Mesh(new THREE.ConeGeometry(1.15, 14.5, 10), r7White);
+    booster.position.set(Math.cos(a) * 1.95, 9.2, Math.sin(a) * 1.95);
+    r7Group.add(booster);
+  }
+
+  // Fiery R-7 Exhaust Plume + Bright Additive Halo
+  const r7FlameMat = new THREE.MeshBasicMaterial({
+    color: 0xffa838,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const r7Flame = new THREE.Mesh(new THREE.ConeGeometry(2.4, 16, 12), r7FlameMat);
+  r7Flame.rotation.x = Math.PI;
+  r7Flame.position.y = -6.0;
+  const r7Halo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: glowWhite,
-      color: 0x58ebff,
+      color: 0xff8828,
       blending: THREE.AdditiveBlending,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.9,
       depthWrite: false,
     })
   );
-  stopHalo.position.set(1.85, 1.4, 0.3);
-  stopHalo.scale.set(4.0, 4.0, 1);
-  busStop.add(stopRoof, stopBack, stopBench, cityLight, stopHalo);
-  group.add(busStop);
+  r7Halo.position.y = -3.0;
+  r7Halo.scale.set(28, 28, 1);
+  r7Group.add(r7Flame, r7Halo);
+  group.add(r7Group);
+
+  // --- 2C. Formal Bus Stop Sign Post on West Side of Юрія Вороного (NO shelter building!) ---
+  const stopSignGroup = new THREE.Group();
+  stopSignGroup.position.set(-22.4, 0, 42.5);
+  stopSignGroup.rotation.y = 1.08;
+  const metalFrameMat = new THREE.MeshStandardMaterial({ color: 0x5c6475, roughness: 0.65 });
+  const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 2.75, 8), metalFrameMat);
+  signPole.position.y = 1.375;
+
+  const stopCanvas = document.createElement('canvas');
+  stopCanvas.width = 96;
+  stopCanvas.height = 128;
+  const sCtx = stopCanvas.getContext('2d');
+  sCtx.fillStyle = '#1254b8';
+  sCtx.fillRect(0, 0, 96, 128);
+  sCtx.strokeStyle = '#ffffff';
+  sCtx.lineWidth = 5;
+  sCtx.strokeRect(4, 4, 88, 120);
+  sCtx.fillStyle = '#ffffff';
+  sCtx.fillRect(18, 22, 60, 42);
+  sCtx.fillStyle = '#1254b8';
+  sCtx.fillRect(24, 28, 22, 18);
+  sCtx.fillRect(50, 28, 22, 18);
+  sCtx.fillStyle = '#ffdf38';
+  sCtx.font = 'bold 26px sans-serif';
+  sCtx.textAlign = 'center';
+  sCtx.fillText('А', 48, 102);
+  const stopTex = new THREE.CanvasTexture(stopCanvas);
+  stopTex.colorSpace = THREE.SRGBColorSpace;
+
+  const stopBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.64, 0.04),
+    new THREE.MeshStandardMaterial({
+      map: stopTex,
+      emissive: new THREE.Color(0x5ab0ff),
+      emissiveMap: stopTex,
+      emissiveIntensity: 0.35,
+      roughness: 0.45,
+    })
+  );
+  stopBoard.position.y = 2.45;
+  const schedPlaque = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.42, 0.03),
+    new THREE.MeshStandardMaterial({ color: 0xe8c438, roughness: 0.6 })
+  );
+  schedPlaque.position.y = 1.65;
+  stopSignGroup.add(signPole, stopBoard, schedPlaque);
+  group.add(stopSignGroup);
 
   // Nova Poshta Parcel Locker outside Полісся-Продукт
   const locker = new THREE.Group();
@@ -876,10 +974,12 @@ export function createEnvironmentProps() {
     group.add(car);
   }
 
-  // Two animated night cars cruising along Ivana Mazepy St and Yuriia Voronoho St
-  const movingCar1 = createCar(0x9a2e46);
-  const movingCar2 = createCar(0x28627a);
-  group.add(movingCar1, movingCar2);
+  // Diverse animated night cars cruising both directions along Ivana Mazepy St & Yuriia Voronoho St
+  const movingCar1 = createCar(0x9a2e46); // dark red sedan eastbound Mazepy
+  const movingCar2 = createCar(0x28627a); // teal car northbound Voronoho
+  const movingCar3 = createCar(0x9ea8b8); // silver hatchback westbound Mazepy
+  const movingCar4 = createCar(0x222634); // dark sedan southbound Voronoho
+  group.add(movingCar1, movingCar2, movingCar3, movingCar4);
 
   let beatPulse = 0;
   function setBeatPulse(val) {
@@ -887,34 +987,85 @@ export function createEnvironmentProps() {
   }
 
   function update(elapsedTime, tripIntensity = 1.0) {
-    // Animate Zhytomyr Trolleybus along Юрий Вороного St (southbound)
+    // 1. Two Yellow Zhytomyr "Рута" Marshrutkas in opposite lanes on Юрія Вороного
     if (voronohoRoute.totalLen > 10) {
-      const busPose = voronohoRoute.sample(elapsedTime * 7.2 + 80, 2.1);
-      trolleybus.position.set(busPose.x, 0, busPose.z);
-      trolleybus.rotation.y = busPose.yaw;
+      const r19Pose = voronohoRoute.sample(elapsedTime * 7.8 + 75, 2.1);
+      ruta19.position.set(r19Pose.x, 0, r19Pose.z);
+      ruta19.rotation.y = r19Pose.yaw;
 
-      // Opposite-lane northbound night car on Юрія Вороного St
-      const revDist = voronohoRoute.totalLen - ((elapsedTime * 11.5 + 140) % voronohoRoute.totalLen);
-      const c2Pose = voronohoRoute.sample(revDist, -2.1);
+      const revBus = voronohoRoute.totalLen - ((elapsedTime * 7.4 + 190) % voronohoRoute.totalLen);
+      const r25Pose = voronohoRoute.sample(revBus, -2.1);
+      ruta25.position.set(r25Pose.x, 0, r25Pose.z);
+      ruta25.rotation.y = r25Pose.yaw + Math.PI;
+
+      // Northbound & southbound night cars on Юрія Вороного
+      const revCar = voronohoRoute.totalLen - ((elapsedTime * 11.2 + 45) % voronohoRoute.totalLen);
+      const c2Pose = voronohoRoute.sample(revCar, -2.1);
       movingCar2.position.set(c2Pose.x, 0, c2Pose.z);
       movingCar2.rotation.y = c2Pose.yaw + Math.PI;
+
+      const c4Pose = voronohoRoute.sample(elapsedTime * 11.8 + 260, 2.1);
+      movingCar4.position.set(c4Pose.x, 0, c4Pose.z);
+      movingCar4.rotation.y = c4Pose.yaw;
     }
 
-    // Animate night car along Івана Мазепи St
+    // 2. Two-way night cars along Івана Мазепи
     if (mazepyRoute.totalLen > 10) {
-      const c1Pose = mazepyRoute.sample(elapsedTime * 10.5, 1.8);
+      const c1Pose = mazepyRoute.sample(elapsedTime * 10.2, 1.8);
       movingCar1.position.set(c1Pose.x, 0, c1Pose.z);
       movingCar1.rotation.y = c1Pose.yaw;
+
+      const revMaz = mazepyRoute.totalLen - ((elapsedTime * 9.6 + 60) % mazepyRoute.totalLen);
+      const c3Pose = mazepyRoute.sample(revMaz, -1.8);
+      movingCar3.position.set(c3Pose.x, 0, c3Pose.z);
+      movingCar3.rotation.y = c3Pose.yaw + Math.PI;
     }
 
-    // Animate patrolling LED drone in smooth figure-8 orbit above the intersection
-    drone.position.set(
-      -12 + Math.sin(elapsedTime * 0.45) * 32,
-      24 + Math.sin(elapsedTime * 0.9) * 2.5,
-      -4 + Math.sin(elapsedTime * 0.9) * 18
+    // 3. High-Flying UFO (y=68m, well above 52m 16-story tower) + Periodic Tractor-Beam Spotlight
+    const ufoAngle = elapsedTime * 0.28;
+    ufo.position.set(
+      -8 + Math.cos(ufoAngle) * 56,
+      68 + Math.sin(elapsedTime * 0.8) * 2.5,
+      -4 + Math.sin(ufoAngle) * 38
     );
-    drone.rotation.y = -elapsedTime * 0.6;
-    droneHalo.material.opacity = 0.4 + 0.5 * (0.5 + 0.5 * Math.sin(elapsedTime * 6.0));
+    ufo.rotation.y = elapsedTime * 1.1;
+
+    const beamCycle = elapsedTime % 11.0;
+    if (beamCycle > 5.0 && beamCycle < 9.2) {
+      const fade = Math.sin(((beamCycle - 5.0) / 4.2) * Math.PI);
+      beamMat.opacity = fade * 0.26;
+      ufoBeam.visible = true;
+    } else {
+      beamMat.opacity = 0;
+      ufoBeam.visible = false;
+    }
+
+    // 4. Distant Launching Korolyov R-7 Rocket (28s looping launch on northern horizon)
+    const launchCycle = elapsedTime % 28.0;
+    if (launchCycle < 4.0) {
+      // Pad ignition shimmer
+      const p = launchCycle / 4.0;
+      r7Group.visible = true;
+      r7Group.position.set(125 + (Math.random() - 0.5) * 0.15 * p, 0, -255);
+      r7Group.rotation.z = 0;
+      r7Flame.scale.set(0.7 + p * 0.5, 0.5 + p * 0.6, 0.7 + p * 0.5);
+      r7FlameMat.opacity = 0.4 + p * 0.55;
+      r7Halo.material.opacity = 0.45 + p * 0.55;
+    } else if (launchCycle < 22.0) {
+      // Accelerating liftoff with gentle eastward gravity turn
+      const t = launchCycle - 4.0;
+      const altitude = 0.72 * t * t;
+      const tilt = Math.min(0.28, t * 0.015);
+      r7Group.visible = true;
+      r7Group.position.set(125 + altitude * 0.18, altitude, -255);
+      r7Group.rotation.z = -tilt;
+      const flicker = 0.9 + 0.22 * Math.sin(elapsedTime * 35);
+      r7Flame.scale.set(1.1 * flicker, 1.35 * flicker, 1.1 * flicker);
+      r7FlameMat.opacity = 0.92;
+      r7Halo.material.opacity = 0.9;
+    } else {
+      r7Group.visible = false;
+    }
 
     for (const h of lampHalos) {
       const isNeon = h.userData.palIdx !== 0;
