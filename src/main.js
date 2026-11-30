@@ -9,6 +9,7 @@ import { createPolygonPanelkas } from './world/buildings/PolygonPanelka.js';
 import { createHeroSchool34 } from './world/buildings/HeroSchool34.js';
 import { createOsmBuildings } from './world/buildings/OsmBuildings.js';
 import { createEnvironmentProps } from './world/environment.js';
+import { createNeighborhoodNPCs } from './world/npcs.js';
 import { createProximityRapAudio } from './world/carAudio.js';
 import { createDesktopControls } from './controls/DesktopControls.js';
 import { createTouchControls } from './controls/TouchControls.js';
@@ -124,6 +125,9 @@ scene.add(osmBuildings);
 
 const envProps = createEnvironmentProps();
 scene.add(envProps.group);
+
+const npcs = createNeighborhoodNPCs();
+scene.add(npcs.group);
 
 const carAudio = createProximityRapAudio(envProps.asxPosition);
 
@@ -260,6 +264,7 @@ renderer.setAnimationLoop(() => {
   heroTower16?.update(elapsedTime, 1.0);
   panelkas.update(elapsedTime, 1.0);
   envProps.update(elapsedTime, 1.0);
+  npcs.update(elapsedTime, beatPulse);
 
   renderer.render(scene, camera);
 });
