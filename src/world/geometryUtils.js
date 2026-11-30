@@ -81,6 +81,7 @@ export function getPolygonEdges(outer) {
     const nz = (dx / len) * sign;
 
     edges.push({
+      index: i,
       p0,
       p1,
       dx,

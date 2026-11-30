@@ -15,6 +15,12 @@ import {
 import { createDetailedPorch } from './porchBuilder.js';
 import { isPointInAnyBuilding, isPointNearMainRoad } from '../mapLayout.js';
 
+// Exact inner courtyard edges for 5-story Khrushchyovkas
+const KHRUSHCH_PORCH_EDGES = {
+  292488208: new Set([1, 2, 3, 4]), // Юрія Вороного 7 (4 під'їзди, внутр. двір)
+  1271081410: new Set([1, 4, 5, 6]), // Івана Мазепи 3 (4 під'їзди, внутр. двір)
+};
+
 /**
  * Remaining OSM buildings in nocturnal psychedelic style:
  * - Ліцей № 34 (relation 3503418): glowing classroom windows + illuminated "ЛІЦЕЙ № 34" entrance portico
@@ -196,10 +202,12 @@ export function createOsmBuildings(buildings) {
       group.add(roof);
 
       const edges = getPolygonEdges(b.outer);
+      const explicitSet = KHRUSHCH_PORCH_EDGES[b.id];
       let porchNum = 1;
       for (const edge of edges) {
-        if (edge.len < 15) continue;
-        const count = Math.max(1, Math.round(edge.len / 18));
+        const useEdge = explicitSet ? explicitSet.has(edge.index) : edge.len >= 15;
+        if (!useEdge) continue;
+        const count = explicitSet ? 1 : Math.max(1, Math.round(edge.len / 18));
         for (let p = 0; p < count; p++) {
           const frac = (p + 0.5) / count;
           const px = edge.p0[0] + edge.dx * frac;
@@ -207,10 +215,11 @@ export function createOsmBuildings(buildings) {
           const testX = px + edge.nx * 2.6;
           const testZ = pz + edge.nz * 2.6;
 
-          if (
-            !isPointNearMainRoad(testX, testZ, 0.4) &&
-            !isPointInAnyBuilding(testX, testZ, 0.3, b.id)
-          ) {
+          const clearCheck = explicitSet
+            ? true
+            : !isPointNearMainRoad(testX, testZ, 0.4) && !isPointInAnyBuilding(testX, testZ, 0.3, b.id);
+
+          if (clearCheck) {
             const porch = createDetailedPorch({
               entranceNumber: porchNum++,
               brickMat: brickPorchMat,

@@ -154,29 +154,6 @@ function buildRoadRibbonGeometry(points, width, y) {
   return geo;
 }
 
-function createCrosswalkStripes(x, z, yaw, width = 8.4) {
-  const g = new THREE.Group();
-  g.position.set(x, 0.068, z);
-  g.rotation.y = yaw;
-  const stripeMat = new THREE.MeshStandardMaterial({
-    color: 0xd4def2,
-    emissive: 0x385080,
-    emissiveIntensity: 0.25,
-    roughness: 0.65,
-    polygonOffset: true,
-    polygonOffsetFactor: -3,
-  });
-  const count = Math.floor(width / 1.05);
-  const startX = -((count - 1) * 1.05) * 0.5;
-  for (let i = 0; i < count; i++) {
-    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 2.5), stripeMat);
-    stripe.rotation.x = -Math.PI / 2;
-    stripe.position.x = startX + i * 1.05;
-    g.add(stripe);
-  }
-  return g;
-}
-
 export function createDistrictBase() {
   const group = new THREE.Group();
   group.name = 'DistrictBase';
@@ -385,12 +362,7 @@ export function createDistrictBase() {
   kioskPlaza.receiveShadow = true;
   group.add(kioskPlaza);
 
-  // 4. White Zebra Crosswalks at Main Intersection Arms
-  group.add(createCrosswalkStripes(-4.2, -9.5, -0.46, 8.2)); // North arm
-  group.add(createCrosswalkStripes(-2.5, 10.5, 0.44, 8.2));  // South arm
-  group.add(createCrosswalkStripes(9.5, 5.1, 1.12, 7.0));    // East arm (Ivana Mazepy)
-
-  // 5. NE Corner Red-and-White Chevron Sign
+  // 4. NE Corner Red-and-White Chevron Sign
   const chevronGroup = new THREE.Group();
   chevronGroup.position.set(8.8, 0, -9.2);
   chevronGroup.rotation.y = -0.82;
@@ -413,76 +385,7 @@ export function createDistrictBase() {
   chevronGroup.add(signBoard);
   group.add(chevronGroup);
 
-  // 6. Glowing Cycling Traffic Light ("Світлофор") at the Intersection
-  const trafficGroup = new THREE.Group();
-  trafficGroup.position.set(5.6, 0, -4.6);
-  trafficGroup.rotation.y = -0.6;
-
-  const tfPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 4.4, 8), postMat);
-  tfPole.position.y = 2.2;
-  const tfBox = new THREE.Mesh(
-    new THREE.BoxGeometry(0.36, 0.96, 0.28),
-    new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.6 })
-  );
-  tfBox.position.y = 3.8;
-  trafficGroup.add(tfPole, tfBox);
-
-  const redLensMat = new THREE.MeshBasicMaterial({ color: 0xff2c38 });
-  const yellowLensMat = new THREE.MeshBasicMaterial({ color: 0x3d2e08 });
-  const greenLensMat = new THREE.MeshBasicMaterial({ color: 0x0a3820 });
-
-  const redLens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), redLensMat);
-  redLens.position.set(0, 4.1, 0.145);
-  const yellowLens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), yellowLensMat);
-  yellowLens.position.set(0, 3.8, 0.145);
-  const greenLens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), greenLensMat);
-  greenLens.position.set(0, 3.5, 0.145);
-  trafficGroup.add(redLens, yellowLens, greenLens);
-
-  const tfHalo = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: glowWhite,
-      color: 0xff2c38,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      opacity: 0.85,
-      depthWrite: false,
-    })
-  );
-  tfHalo.position.set(0, 4.1, 0.25);
-  tfHalo.scale.set(2.4, 2.4, 1);
-  trafficGroup.add(tfHalo);
-  group.add(trafficGroup);
-
-  function update(elapsedTime) {
-    // 10-second traffic light cycle
-    const phase = elapsedTime % 10;
-    if (phase < 4.5) {
-      redLensMat.color.setHex(0xff2c38);
-      yellowLensMat.color.setHex(0x3a2c0a);
-      greenLensMat.color.setHex(0x0b361e);
-      tfHalo.position.y = 4.1;
-      tfHalo.material.color.setHex(0xff2c38);
-    } else if (phase < 5.5) {
-      redLensMat.color.setHex(0x3a1014);
-      yellowLensMat.color.setHex(0xffc928);
-      greenLensMat.color.setHex(0x0b361e);
-      tfHalo.position.y = 3.8;
-      tfHalo.material.color.setHex(0xffc928);
-    } else if (phase < 9.0) {
-      redLensMat.color.setHex(0x3a1014);
-      yellowLensMat.color.setHex(0x3a2c0a);
-      greenLensMat.color.setHex(0x28ff78);
-      tfHalo.position.y = 3.5;
-      tfHalo.material.color.setHex(0x28ff78);
-    } else {
-      redLensMat.color.setHex(0x3a1014);
-      yellowLensMat.color.setHex(0xffc928);
-      greenLensMat.color.setHex(0x0b361e);
-      tfHalo.position.y = 3.8;
-      tfHalo.material.color.setHex(0xffc928);
-    }
-  }
+  function update() {}
 
   return { group, update };
 }

@@ -591,8 +591,8 @@ export function createChevronSignTexture() {
 }
 
 /**
- * Ground-floor neon commercial annex fascia strip behind the SE kiosks:
- * glowing АПТЕКА (green cross), КАФЕ ВАЛЕРІЯ (orange neon), ПРОДУКТИ (cyan/yellow).
+ * Ground-floor neon commercial annex fascia strip on Юрія Вороного 5 behind the SE kiosks:
+ * glowing АПТЕКА (green cross), ПРОДУКТИ 24 (cyan), АПТЕКА / ОПТИКА.
  */
 export function createShopStripTexture() {
   const w = 512;
@@ -604,7 +604,7 @@ export function createShopStripTexture() {
 
   // Colored glowing fascia signs
   ctx.fillStyle = '#12549c';
-  ctx.fillRect(0, 0, 155, 38);
+  ctx.fillRect(0, 0, 165, 38);
   ctx.fillStyle = '#28f078';
   ctx.fillRect(14, 14, 20, 8);
   ctx.fillRect(20, 8, 8, 20);
@@ -613,24 +613,55 @@ export function createShopStripTexture() {
   ctx.fillText('АПТЕКА', 44, 26);
 
   ctx.fillStyle = '#2b2042';
-  ctx.fillRect(155, 0, 165, 38);
+  ctx.fillRect(165, 0, 175, 38);
   ctx.fillStyle = '#4ff7ff';
   ctx.font = 'bold 18px sans-serif';
-  ctx.fillText('ПРОДУКТИ 24', 168, 25);
+  ctx.fillText('ПРОДУКТИ 24', 180, 25);
 
-  ctx.fillStyle = '#ea5c14';
-  ctx.fillRect(320, 0, 192, 38);
-  ctx.fillStyle = '#fff5b8';
+  ctx.fillStyle = '#146b48';
+  ctx.fillRect(340, 0, 172, 38);
+  ctx.fillStyle = '#d4ff6e';
   ctx.font = 'bold 18px sans-serif';
-  ctx.fillText('КАФЕ ВАЛЕРІЯ', 338, 25);
+  ctx.fillText('ОПТИКА / АПТЕКА', 348, 25);
 
   // Illuminated storefront windows
   for (let x = 22; x < w - 40; x += 86) {
-    ctx.fillStyle = x > 280 ? '#ffbd68' : '#7ae7ff';
+    ctx.fillStyle = x > 280 ? '#9affb8' : '#7ae7ff';
     ctx.fillRect(x, 46, 62, 66);
     ctx.strokeStyle = '#d2d5d8';
     ctx.lineWidth = 3;
     ctx.strokeRect(x, 46, 62, 66);
+  }
+
+  return finalizeTexture(canvas, { repeatX: 1, repeatY: 1 });
+}
+
+/**
+ * Warm glowing orange-amber "КАФЕ ВАЛЕРІЯ" storefront sign on вул. Івана Мазепи 5/1.
+ */
+export function createCafeValeriyaSignTexture() {
+  const w = 384;
+  const h = 112;
+  const { canvas, ctx } = makeCanvas(w, h);
+
+  ctx.fillStyle = '#332018';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = '#ea5c14';
+  ctx.fillRect(0, 0, w, 40);
+
+  ctx.fillStyle = '#fff5b8';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('КАФЕ ВАЛЕРІЯ', w * 0.5, 21);
+
+  for (let x = 26; x < w - 48; x += 96) {
+    ctx.fillStyle = '#ffc76b';
+    ctx.fillRect(x, 50, 68, 52);
+    ctx.strokeStyle = '#f2c185';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, 50, 68, 52);
   }
 
   return finalizeTexture(canvas, { repeatX: 1, repeatY: 1 });

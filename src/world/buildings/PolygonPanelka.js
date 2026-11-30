@@ -12,11 +12,21 @@ import {
   createWindowTexture,
   createBalconyCladdingTexture,
   createShopStripTexture,
+  createCafeValeriyaSignTexture,
   createStairwellWindowTexture,
   createGlowSpriteTexture,
 } from '../textures.js';
 import { createDetailedPorch } from './porchBuilder.js';
 import { isPointInAnyBuilding, isPointNearMainRoad } from '../mapLayout.js';
+
+// Exact OSM edge indices facing inner courtyards for each apartment block
+const PORCH_EDGES = {
+  205878982: new Set([3, 4, 5, 7, 8]),   // Івана Мазепи 4 (5 під'їздів)
+  205879008: new Set([2, 3, 4, 5, 8]),   // Івана Мазепи 2 (5 під'їздів)
+  337257275: new Set([5, 6, 8, 9, 10]),  // Івана Мазепи 3-А (5 під'їздів)
+  292488229: new Set([0, 1, 3, 4]),      // Юрія Вороного 5 (4 під'їзди)
+  337257274: new Set([0, 3, 19, 21]),    // Івана Мазепи 5/1 (4 під'їзди)
+};
 
 function createRng(seed) {
   let s = seed >>> 0;
@@ -186,6 +196,7 @@ export function createPolygonPanelkas(buildings) {
     const outer = b.outer;
     const isVoronoho5 = b.id === 292488229;
     const isMazepy4 = b.id === 205878982;
+    const isMazepy5_1 = b.id === 337257274;
 
     // 1. Extruded Plinth, 9-Floor Body, Attic Frieze, and Roof Cap
     const plinthMesh = new THREE.Mesh(extrudePolygon(outer, plinthH), plinthMat);
@@ -307,16 +318,57 @@ export function createPolygonPanelkas(buildings) {
         group.add(flagGroup);
       }
 
-      // Select courtyard/access edges for real entrances ("під'їзди")
-      // Skip the longest back street wall on L-shaped slabs (>55m) and shop edges
+      // Real "Кафе Валерія" storefront on Івана Мазепи 5/1 facing Івана Мазепи St (edge 11)
+      const isCafeEdge = isMazepy5_1 && edge.index === 11;
+      if (isCafeEdge) {
+        const cafeTex = createCafeValeriyaSignTexture();
+        const cafeBox = new THREE.Mesh(
+          new THREE.BoxGeometry(10.2, 3.3, 2.2),
+          new THREE.MeshStandardMaterial({ color: 0x382824, roughness: 0.85 })
+        );
+        cafeBox.position.set(midX + edge.nx * 1.1, 1.65, midZ + edge.nz * 1.1);
+        cafeBox.rotation.y = edge.yaw;
+        cafeBox.castShadow = true;
+        group.add(cafeBox);
+
+        const cafeSign = new THREE.Mesh(
+          new THREE.PlaneGeometry(9.8, 3.0),
+          new THREE.MeshStandardMaterial({
+            map: cafeTex,
+            emissive: new THREE.Color(0xffb566),
+            emissiveMap: cafeTex,
+            emissiveIntensity: 0.9,
+            roughness: 0.45,
+          })
+        );
+        cafeSign.position.set(midX + edge.nx * 2.23, 1.65, midZ + edge.nz * 2.23);
+        cafeSign.rotation.y = edge.yaw;
+        group.add(cafeSign);
+
+        const cafeHalo = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: glowWhite,
+            color: 0xff8c2b,
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            opacity: 0.65,
+            depthWrite: false,
+          })
+        );
+        cafeHalo.position.set(midX + edge.nx * 2.6, 2.6, midZ + edge.nz * 2.6);
+        cafeHalo.scale.set(6.5, 6.5, 1);
+        group.add(cafeHalo);
+      }
+
+      // Select exact inner courtyard edges for real entrances ("під'їзди")
       const porchDistsAlongEdge = [];
-      const isCandidatePorchEdge =
-        !isShopEdge &&
-        edge.len >= 15.5 &&
-        !(maxEdgeLen > 55 && edge.len > 55);
+      const explicitSet = PORCH_EDGES[b.id];
+      const isCandidatePorchEdge = explicitSet
+        ? explicitSet.has(edge.index)
+        : !isShopEdge && !isCafeEdge && edge.len >= 15.5 && !(maxEdgeLen > 55 && edge.len > 55);
 
       if (isCandidatePorchEdge) {
-        const porchCount = Math.max(1, Math.round(edge.len / 20));
+        const porchCount = explicitSet ? 1 : Math.max(1, Math.round(edge.len / 20));
         for (let p = 0; p < porchCount; p++) {
           const distAlong = ((p + 0.5) / porchCount) * edge.len;
           const t = distAlong / edge.len;
@@ -325,10 +377,11 @@ export function createPolygonPanelkas(buildings) {
           const testX = px + edge.nx * 2.6;
           const testZ = pz + edge.nz * 2.6;
 
-          if (
-            !isPointNearMainRoad(testX, testZ, 0.5) &&
-            !isPointInAnyBuilding(testX, testZ, 0.3, b.id)
-          ) {
+          const clearCheck = explicitSet
+            ? true
+            : !isPointNearMainRoad(testX, testZ, 0.5) && !isPointInAnyBuilding(testX, testZ, 0.3, b.id);
+
+          if (clearCheck) {
             porchDistsAlongEdge.push(distAlong);
             const lampTint = entranceCounter % 2 === 0 ? 0x56f2ff : 0xffb34d;
             const porch = createDetailedPorch({
@@ -379,7 +432,7 @@ export function createPolygonPanelkas(buildings) {
 
         for (let f = 0; f < floors; f++) {
           const fy = plinthH + f * floorH;
-          if (f === 0 && (isShopEdge || porchDistsAlongEdge.length > 0)) continue;
+          if (f === 0 && (isShopEdge || isCafeEdge || porchDistsAlongEdge.length > 0)) continue;
 
           if (isBalconyBay && f >= 1) {
             const variant = rand() < 0.65 ? colVariant : Math.floor(rand() * 4);
